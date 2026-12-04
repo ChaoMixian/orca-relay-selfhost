@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+*.env.local
+cloud/self-hosted/.env
+*.tar
+*.tar.gz
+.pnpm-store/

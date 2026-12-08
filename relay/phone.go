@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"sync"
 	"time"
 
@@ -13,30 +14,35 @@ func (r *relay) rejectClient(client *wsConn, code int, reason string) {
 	client.closeWith(code, reason)
 }
 
+func (r *relay) rejectPhone(hostID string, client *wsConn, code int, reason string) {
+	log.Printf("phone rejected host=%s code=%d reason=%q", formatHostIDForLog(hostID), code, reason)
+	r.rejectClient(client, code, reason)
+}
+
 func (r *relay) acceptPhone(client *wsConn, hostID string) {
 	messageType, raw, err := client.readFirst(firstFrameDeadlineMs * time.Millisecond)
 	if err != nil || messageType != websocket.TextMessage {
-		r.rejectClient(client, closeBadOuterCredential, "invalid relay auth")
+		r.rejectPhone(hostID, client, closeBadOuterCredential, "invalid relay auth")
 		return
 	}
 	typ, _, err := parseType(raw)
 	if err != nil || typ != "relay-auth" {
-		r.rejectClient(client, closeBadOuterCredential, "invalid relay auth")
+		r.rejectPhone(hostID, client, closeBadOuterCredential, "invalid relay auth")
 		return
 	}
 	var auth relayAuth
 	if err := json.Unmarshal(raw, &auth); err != nil || auth.V != 1 || auth.Mode != "connect" {
-		r.rejectClient(client, closeBadOuterCredential, "invalid relay auth")
+		r.rejectPhone(hostID, client, closeBadOuterCredential, "invalid relay auth")
 		return
 	}
 	if _, ok := decodeRawURL32(auth.Credential); !ok {
-		r.rejectClient(client, closeBadOuterCredential, "invalid relay auth")
+		r.rejectPhone(hostID, client, closeBadOuterCredential, "invalid relay auth")
 		return
 	}
 
 	res, err := r.store.ReserveCredential(hostID, auth.Credential, nowMs())
 	if err != nil || res == nil {
-		r.rejectClient(client, closeBadOuterCredential, "invalid relay auth")
+		r.rejectPhone(hostID, client, closeBadOuterCredential, "invalid relay auth")
 		return
 	}
 
@@ -46,13 +52,13 @@ func (r *relay) acceptPhone(client *wsConn, hostID string) {
 	if session == nil || session.state != "active" || session.control == nil {
 		r.mu.Unlock()
 		r.store.FailReservation(res)
-		r.rejectClient(client, closeHostOffline, "host offline")
+		r.rejectPhone(hostID, client, closeHostOffline, "host offline")
 		return
 	}
 	if len(session.active)+len(session.pending) >= maxConnsPerHost {
 		r.mu.Unlock()
 		r.store.FailReservation(res)
-		r.rejectClient(client, closeLimitExceeded, "connection limit exceeded")
+		r.rejectPhone(hostID, client, closeLimitExceeded, "connection limit exceeded")
 		return
 	}
 	control := session.control
@@ -72,6 +78,7 @@ func (r *relay) acceptPhone(client *wsConn, hostID string) {
 	})
 	r.mu.Unlock()
 
+	log.Printf("phone admitted host=%s kind=%s conn=%s", formatHostIDForLog(hostID), res.Kind, connID)
 	if err := control.sendJSON(connectionOpen{
 		Type:             "conn-open",
 		ConnID:           connID,
@@ -82,7 +89,7 @@ func (r *relay) acceptPhone(client *wsConn, hostID string) {
 	}); err != nil {
 		r.dropPending(session, connID)
 		r.store.FailReservation(res)
-		r.rejectClient(client, closeHostOffline, "host offline")
+		r.rejectPhone(hostID, client, closeHostOffline, "host offline")
 	}
 }
 
@@ -109,6 +116,7 @@ func (r *relay) attachTimeout(session *hostSession, connID string) {
 		return
 	}
 	r.store.FailReservation(p.res)
+	log.Printf("phone attach timeout host=%s conn=%s", formatHostIDForLog(p.res.RelayHostID), connID)
 	if p.client != nil {
 		_ = p.client.sendJSON(relayHelloFail{Type: "relay-hello", OK: false, Code: closeHostOffline})
 		p.client.closeWith(closeHostOffline, "attach-timeout")
@@ -208,6 +216,7 @@ func (r *relay) acceptHostData(conn *wsConn, connID string) {
 		hello.ResumeExpiresAt = p.res.ResumeExpiresAt
 		hello.GraceExpiresAt = p.res.GraceExpiresAt
 	}
+	log.Printf("phone splice active host=%s kind=%s conn=%s", formatHostIDForLog(p.res.RelayHostID), p.res.Kind, connID)
 	if err := client.sendJSON(hello); err != nil {
 		closeFn()
 	}

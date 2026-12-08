@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
+	"log"
 	"sync"
 	"time"
 
@@ -76,37 +77,41 @@ func randFloat() float64 {
 
 func (r *relay) acceptControl(conn *wsConn, claims *relayClaims, capabilities map[string]bool) {
 	conn.conn.SetReadLimit(maxControlFrameBytes)
+	refuse := func(code int, reason string) {
+		log.Printf("host hello refused host=%s code=%d reason=%q", formatHostIDForLog(claims.RelayHostID), code, reason)
+		conn.closeWith(code, reason)
+	}
 	messageType, raw, err := conn.readFirst(firstFrameDeadlineMs * time.Millisecond)
 	if err != nil || messageType != websocket.TextMessage {
-		conn.closeWith(closeBadOuterCredential, "host hello must be text")
+		refuse(closeBadOuterCredential, "host hello must be text")
 		return
 	}
 	typ, _, err := parseType(raw)
 	if err != nil || typ != "host-hello" {
-		conn.closeWith(closeBadOuterCredential, "invalid host hello")
+		refuse(closeBadOuterCredential, "invalid host hello")
 		return
 	}
 	var hello hostHello
 	if err := json.Unmarshal(raw, &hello); err != nil {
-		conn.closeWith(closeBadOuterCredential, "invalid host hello")
+		refuse(closeBadOuterCredential, "invalid host hello")
 		return
 	}
 	if hello.V != 1 || len(hello.AppVersion) == 0 || len(hello.AppVersion) > 128 {
-		conn.closeWith(closeBadOuterCredential, "invalid host hello")
+		refuse(closeBadOuterCredential, "invalid host hello")
 		return
 	}
 	hostKey, ok := decodeCanonical(hello.HostPublicKeyB64, 32)
 	if !ok {
-		conn.closeWith(closeBadOuterCredential, "invalid host public key")
+		refuse(closeBadOuterCredential, "invalid host public key")
 		return
 	}
 	if hello.RelayHostID != claims.RelayHostID || relayHostID(hostKey) != claims.RelayHostID {
-		conn.closeWith(closeBadOuterCredential, "host key binding mismatch")
+		refuse(closeBadOuterCredential, "host key binding mismatch")
 		return
 	}
 	valid, err := r.store.VerifyAssignment(claims.Sub, claims.RelayHostID, r.cfg.CellID, hello.AssignmentEpoch, nowMs())
 	if err != nil || !valid {
-		conn.closeWith(closeWrongCell, "wrong assignment epoch")
+		refuse(closeWrongCell, "wrong assignment epoch")
 		return
 	}
 
@@ -165,6 +170,7 @@ func (r *relay) acceptControl(conn *wsConn, claims *relayClaims, capabilities ma
 	ciphertext := box.Seal(nil, plaintext, &nonce, &hostPub, ephemeralPriv)
 	expectedProof := hostProof(challengeSecret, transcript)
 
+	log.Printf("host challenge issued host=%s epoch=%d", formatHostIDForLog(claims.RelayHostID), hello.AssignmentEpoch)
 	if err := conn.sendJSON(hostChallenge{
 		Type:                       "host-challenge",
 		ChallengeID:                challengeID,
@@ -179,22 +185,22 @@ func (r *relay) acceptControl(conn *wsConn, claims *relayClaims, capabilities ma
 
 	messageType, raw, err = conn.readFirst(10 * time.Second)
 	if err != nil || messageType != websocket.TextMessage {
-		conn.closeWith(closeBadOuterCredential, "invalid host proof")
+		refuse(closeBadOuterCredential, "invalid host proof")
 		return
 	}
 	typ, _, err = parseType(raw)
 	if err != nil || typ != "host-challenge-ack" {
-		conn.closeWith(closeBadOuterCredential, "invalid host proof")
+		refuse(closeBadOuterCredential, "invalid host proof")
 		return
 	}
 	var ack hostChallengeAck
 	if err := json.Unmarshal(raw, &ack); err != nil {
-		conn.closeWith(closeBadOuterCredential, "invalid host proof")
+		refuse(closeBadOuterCredential, "invalid host proof")
 		return
 	}
 	proof, ok := decodeCanonical(ack.ProofB64, 32)
 	if !ok || ack.ChallengeID != challengeID || nowMs() > expiresAt || !hmac.Equal(proof, expectedProof) {
-		conn.closeWith(closeBadOuterCredential, "invalid host proof")
+		refuse(closeBadOuterCredential, "invalid host proof")
 		return
 	}
 
@@ -294,6 +300,7 @@ func (r *relay) activate(conn *wsConn, claims *relayClaims, hello hostHello, gen
 		r.store.FailReservation(p.res)
 	}
 
+	log.Printf("host control active host=%s generation=%d epoch=%d app=%q", formatHostIDForLog(claims.RelayHostID), generation, hello.AssignmentEpoch, hello.AppVersion)
 	r.sendHelloAck(session)
 	go r.readControlLoop(session, conn)
 	go r.heartbeatLoop(session)

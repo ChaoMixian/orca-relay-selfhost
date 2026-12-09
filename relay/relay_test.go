@@ -375,6 +375,23 @@ func TestHostPhoneInviteAndResume(t *testing.T) {
 	hostData.Close()
 	time.Sleep(100 * time.Millisecond)
 
+	// A rotate install authorized by the host's authenticated control
+	// (authenticated-direct) must also be accepted.
+	directToken := base64.RawURLEncoding.EncodeToString(randomBytes(32))
+	directInstall := map[string]any{
+		"type": "device-credential-install", "v": 1, "reqId": "install-direct-1",
+		"relayDeviceId": "device-1", "newResumeTokenHash": hashCredential(directToken),
+		"authorization": map[string]any{"mode": "authenticated-direct", "directAuthId": "direct-1"},
+	}
+	if err := h.control.WriteJSON(directInstall); err != nil {
+		t.Fatal(err)
+	}
+	directInstalled := readControl[deviceCredentialInstalled](t, h, "device-credential-installed")
+	if directInstalled.Type != "device-credential-installed" || directInstalled.CurrentVersion != 2 {
+		t.Fatalf("unexpected direct install result: %+v", directInstalled)
+	}
+	resumeToken = directToken
+
 	// Resume using the installed credential.
 	phone2 := connectPhone(t, tr, h.hostID, resumeToken)
 	open2 := waitConnOpen(t, h)
@@ -385,7 +402,7 @@ func TestHostPhoneInviteAndResume(t *testing.T) {
 	_ = hostData2.SetReadDeadline(time.Now().Add(5 * time.Second))
 	var hello2 relayHelloOK
 	readJSON(t, phone2, &hello2)
-	if !hello2.OK || hello2.CredentialKind != "resume" || hello2.AcceptedCredentialVersion != 1 {
+	if !hello2.OK || hello2.CredentialKind != "resume" || hello2.AcceptedCredentialVersion != 2 {
 		t.Fatalf("unexpected resume hello: %+v", hello2)
 	}
 

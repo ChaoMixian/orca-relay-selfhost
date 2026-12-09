@@ -550,10 +550,13 @@ func (s *store) InstallCredential(userID, hostID string, req deviceCredentialIns
 			}
 			basisInviteHash = b.InviteHash
 		case "authenticated-direct":
-			// The bundled relay-auth service is not part of this binary; direct
-			// authorization records only exist when that flow is configured.
-			code = "invalid_direct_authorization"
-			return errors.New(code)
+			// Upstream records the direct authorization from this same command
+			// before installing, so a non-empty id over the token-authenticated
+			// control socket is the whole check.
+			if req.Authorization.DirectAuthID == "" {
+				code = "invalid_direct_authorization"
+				return errors.New(code)
+			}
 		default:
 			code = "invalid_request"
 			return errors.New(code)

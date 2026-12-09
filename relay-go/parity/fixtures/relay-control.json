@@ -1,0 +1,95 @@
+{
+  "reference": "cloud/apps/relay (TypeScript, SQLite mode)",
+  "note": "Recorded by PARITY_RECORD=1 go test ./parity -run TestRecordControlReferenceFixture. Random ids, tickets, tokens and timestamps are normalised; stable fields such as kind, versions and authorization modes are compared literally.",
+  "webSockets": {
+    "control-bad-proof": {
+      "status": 101,
+      "wsCloseCode": 4401,
+      "wsCloseReason": "invalid host proof"
+    },
+    "control-unauthorized": {
+      "status": 401
+    },
+    "host-control": {
+      "status": 101
+    },
+    "host-data-invite": {
+      "status": 101
+    },
+    "host-data-resume": {
+      "status": 101
+    },
+    "phone-invite": {
+      "status": 101
+    },
+    "phone-resume": {
+      "status": 101
+    }
+  },
+  "messages": {
+    "conn-open-invite": {
+      "attachDeadlineMs": 10000,
+      "connId": "\u003cuuid\u003e",
+      "connTicket": "\u003ctoken\u003e",
+      "kind": "invite",
+      "relayDeviceId": "device-1",
+      "type": "conn-open"
+    },
+    "conn-open-resume": {
+      "attachDeadlineMs": 10000,
+      "connId": "\u003cuuid\u003e",
+      "connTicket": "\u003ctoken\u003e",
+      "kind": "resume",
+      "relayDeviceId": "device-1",
+      "type": "conn-open"
+    },
+    "device-credential-installed": {
+      "authorizationMode": "authenticated-direct",
+      "currentVersion": 1,
+      "reqId": "install-1",
+      "resumeExpiresAt": "\u003ctimestamp\u003e",
+      "type": "device-credential-installed",
+      "v": 1
+    },
+    "device-resume-confirmed": {
+      "acceptedAs": "current",
+      "currentVersion": 1,
+      "renewed": true,
+      "reqId": "confirm-1",
+      "resumeExpiresAt": "\u003ctimestamp\u003e",
+      "type": "device-resume-confirmed",
+      "v": 1
+    },
+    "host-hello-ack": {
+      "activeConnIds": [],
+      "controlResumeSecret": "\u003ctoken\u003e",
+      "generation": 1,
+      "leaseExpiresAt": "\u003ctimestamp\u003e",
+      "pendingConns": [],
+      "type": "host-hello-ack",
+      "v": 1
+    },
+    "invite-created": {
+      "expiresAt": "\u003ctimestamp\u003e",
+      "inviteToken": "\u003ctoken\u003e",
+      "maxAttempts": 5,
+      "reqId": "invite-1",
+      "type": "invite-created"
+    },
+    "relay-hello-invite": {
+      "credentialKind": "invite",
+      "leaseExpiresAt": "\u003ctimestamp\u003e",
+      "ok": true,
+      "type": "relay-hello"
+    },
+    "relay-hello-resume": {
+      "acceptedAs": "current",
+      "acceptedCredentialVersion": 1,
+      "credentialKind": "resume",
+      "leaseExpiresAt": "\u003ctimestamp\u003e",
+      "ok": true,
+      "resumeExpiresAt": "\u003ctimestamp\u003e",
+      "type": "relay-hello"
+    }
+  }
+}

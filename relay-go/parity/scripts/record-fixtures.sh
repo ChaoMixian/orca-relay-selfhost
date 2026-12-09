@@ -7,4 +7,4 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 relay_go="$(cd "$script_dir/../.." && pwd)"
 
 cd "$relay_go"
-PARITY_RECORD=1 go test ./parity -run 'TestRecordReferenceFixtures|TestRecordRelayReferenceFixture' -v
+PARITY_RECORD=1 go test ./parity -run 'TestRecordReferenceFixtures|TestRecordRelayReferenceFixture|TestRecordControlReferenceFixture' -v

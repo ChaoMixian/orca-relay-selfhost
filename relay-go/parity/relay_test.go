@@ -48,6 +48,8 @@ type relayFixture struct {
 // access.
 type fakeJWKS struct {
 	URL      string
+	Key      *ecdsa.PrivateKey
+	Kid      string
 	server   *http.Server
 	listener net.Listener
 }
@@ -78,7 +80,7 @@ func startFakeJWKS(t *testing.T) *fakeJWKS {
 		_ = json.NewEncoder(writer).Encode(document)
 	})
 	server := &http.Server{Handler: mux}
-	jwks := &fakeJWKS{URL: "http://" + listener.Addr().String(), server: server, listener: listener}
+	jwks := &fakeJWKS{URL: "http://" + listener.Addr().String(), Key: key, Kid: "parity-relay-key", server: server, listener: listener}
 	go server.Serve(listener)
 	t.Cleanup(func() { server.Close() })
 	return jwks

@@ -93,6 +93,7 @@ type GorillaSocket struct {
 	resumeCh chan struct{}
 
 	closeOnce sync.Once
+	readOnce  sync.Once
 
 	localCloseMu     sync.Mutex
 	localCloseCode   int
@@ -100,11 +101,12 @@ type GorillaSocket struct {
 	localClosed      bool
 }
 
-// NewGorillaSocket starts the read pump and returns the adapter.
+// NewGorillaSocket returns the adapter. The read pump starts with the first
+// message handler so an immediately-sent first frame (host hello, relay auth)
+// is buffered by TCP instead of being read before a handler exists.
 func NewGorillaSocket(conn *websocket.Conn) *GorillaSocket {
 	socket := &GorillaSocket{conn: conn, resumeCh: make(chan struct{})}
 	socket.state.Store(int32(StateOpen))
-	go socket.readPump()
 	return socket
 }
 
@@ -217,25 +219,29 @@ func (s *GorillaSocket) waitResumed() {
 
 // OnMessage registers a message handler.
 func (s *GorillaSocket) OnMessage(handler MessageHandler) func() {
-	return s.addHandler(&s.messages, handler)
+	return s.addHandler(&s.messages, true, handler)
 }
 
 // OnClose registers a close handler.
 func (s *GorillaSocket) OnClose(handler CloseHandler) func() {
-	return s.addHandler(&s.closes, handler)
+	return s.addHandler(&s.closes, false, handler)
 }
 
 // OnError registers an error handler.
 func (s *GorillaSocket) OnError(handler ErrorHandler) func() {
-	return s.addHandler(&s.errors, handler)
+	return s.addHandler(&s.errors, false, handler)
 }
 
-func (s *GorillaSocket) addHandler(list *[]socketHandler, handler any) func() {
+func (s *GorillaSocket) addHandler(list *[]socketHandler, startOnFirstMessage bool, handler any) func() {
 	s.handlersMu.Lock()
 	s.nextID++
 	id := s.nextID
 	*list = append(*list, socketHandler{id: id, fn: handler})
+	start := startOnFirstMessage && len(*list) == 1
 	s.handlersMu.Unlock()
+	if start {
+		s.readOnce.Do(func() { go s.readPump() })
+	}
 	return func() { s.removeHandler(list, id) }
 }
 

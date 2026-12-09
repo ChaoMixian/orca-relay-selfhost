@@ -1,0 +1,62 @@
+{
+  "reference": "cloud/apps/relay (TypeScript, SQLite mode)",
+  "note": "Recorded by PARITY_RECORD=1 go test ./parity -run TestRecordRelayReferenceFixture. The same capture runs against the Go relay; WebSocket handshake/close codes and health/route bodies are compared verbatim.",
+  "observations": [
+    {
+      "name": "/health",
+      "status": 200,
+      "body": {
+        "capacityReportedCapMin": true,
+        "connectionCapacityProtocol": 2,
+        "drainPaceWindowMaxMs": 1200000,
+        "ok": true
+      },
+      "contentType": "application/json"
+    },
+    {
+      "name": "/ready",
+      "status": 200,
+      "body": {
+        "ok": true
+      },
+      "contentType": "application/json"
+    },
+    {
+      "name": "/nope",
+      "status": 404,
+      "body": "404 Not Found",
+      "contentType": "text/plain; charset=UTF-8"
+    },
+    {
+      "name": "/v1/assign-no-token",
+      "status": 401,
+      "body": {
+        "error": "invalid_token"
+      },
+      "contentType": "application/json"
+    },
+    {
+      "name": "ws-connect-invalid-credential",
+      "status": 101,
+      "wsCloseCode": 4401,
+      "wsCloseReason": "invalid relay auth",
+      "wsFirstMessage": {
+        "code": 4401,
+        "ok": false,
+        "type": "relay-hello"
+      }
+    },
+    {
+      "name": "ws-reject /v1/connect/ABCDEFGHIJKLMNOP?x=1",
+      "status": 400
+    },
+    {
+      "name": "ws-reject /v1/connect/short",
+      "status": 429
+    },
+    {
+      "name": "ws-reject /v1/nope",
+      "status": 404
+    }
+  ]
+}

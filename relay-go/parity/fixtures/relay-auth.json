@@ -1,0 +1,1088 @@
+{
+  "reference": "cloud/apps/relay-auth (TypeScript)",
+  "note": "Recorded by PARITY_RECORD=1 go test ./parity -run TestRecordReferenceFixtures. Random tokens, keys, UUIDs and timestamps are normalised; loopback origins are replaced with \u003corigin\u003e.",
+  "scenarios": {
+    "authorize-secret-login": [
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; form-action 'self' http://127.0.0.1:*; base-uri 'none'; frame-ancestors 'none'",
+          "content-type": "text/html; charset=UTF-8"
+        },
+        "body": "\u003c!doctype html\u003e\u003ctitle\u003eOrca sign in\u003c/title\u003e\u003ch1\u003eOrca sign in\u003c/h1\u003e\u003cform method=\"post\"\u003e\u003clabel\u003eAdmin secret \u003cinput type=\"password\" name=\"secret\" required autofocus\u003e\u003c/label\u003e\u003cbutton\u003eSign in\u003c/button\u003e\u003c/form\u003e"
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 303,
+        "headers": {
+          "cache-control": "no-store",
+          "location": "\u003corigin\u003e/auth/callback?code=%3Ccode%3E\u0026state=%3Cstate%3E",
+          "referrer-policy": "no-referrer"
+        },
+        "body": ""
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "accessToken": "\u003ctoken\u003e",
+          "capabilities": {
+            "flags": {
+              "relay.use": true
+            },
+            "refreshedAt": "\u003ctimestamp\u003e"
+          },
+          "cloud": {
+            "cloudProfileId": "\u003cuuid\u003e",
+            "email": "admin@example.com",
+            "linkedAt": "\u003ctimestamp\u003e",
+            "userId": "admin"
+          },
+          "expiresAt": "\u003ctimestamp\u003e",
+          "organizations": [],
+          "refreshToken": "\u003ctoken\u003e"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "capabilities": {
+            "flags": {
+              "relay.use": true
+            },
+            "refreshedAt": "\u003ctimestamp\u003e"
+          },
+          "cloud": {
+            "cloudProfileId": "\u003cuuid\u003e",
+            "email": "admin@example.com",
+            "linkedAt": "\u003ctimestamp\u003e",
+            "userId": "admin"
+          },
+          "organizations": []
+        }
+      },
+      {
+        "status": 403,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "organization_not_found"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "unauthorized"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "expiresAt": "\u003ctimestamp\u003e",
+          "relayToken": {
+            "jwt_header": {
+              "alg": "ES256"
+            },
+            "jwt_payload": {
+              "aud": "orca-relay",
+              "exp": "\u003ctimestamp\u003e",
+              "iat": "\u003ctimestamp\u003e",
+              "iss": "\u003corigin\u003e",
+              "prof": "\u003cuuid\u003e",
+              "purpose": "host-control",
+              "relayHostId": "Yw3NKWbEM2aRElRI",
+              "sub": "admin"
+            }
+          }
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "host_id_mismatch"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_public_key"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "unauthorized"
+        }
+      },
+      {
+        "status": 501,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "connector_disabled"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "unauthorized"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; form-action 'self' http://127.0.0.1:*; base-uri 'none'; frame-ancestors 'none'",
+          "content-type": "text/html; charset=UTF-8"
+        },
+        "body": "\u003c!doctype html\u003e\u003ctitle\u003eOrca sign in\u003c/title\u003e\u003ch1\u003eOrca sign in\u003c/h1\u003e\u003cform method=\"post\"\u003e\u003clabel\u003eAdmin secret \u003cinput type=\"password\" name=\"secret\" required autofocus\u003e\u003c/label\u003e\u003cbutton\u003eSign in\u003c/button\u003e\u003c/form\u003e"
+      },
+      {
+        "status": 303,
+        "headers": {
+          "cache-control": "no-store",
+          "location": "\u003corigin\u003e/auth/callback?code=%3Ccode%3E\u0026state=%3Cstate%3E",
+          "referrer-policy": "no-referrer"
+        },
+        "body": ""
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_grant"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; form-action 'self' http://127.0.0.1:*; base-uri 'none'; frame-ancestors 'none'",
+          "content-type": "text/html; charset=UTF-8"
+        },
+        "body": "\u003c!doctype html\u003e\u003ctitle\u003eOrca sign in\u003c/title\u003e\u003ch1\u003eOrca sign in\u003c/h1\u003e\u003cform method=\"post\"\u003e\u003clabel\u003eAdmin secret \u003cinput type=\"password\" name=\"secret\" required autofocus\u003e\u003c/label\u003e\u003cbutton\u003eSign in\u003c/button\u003e\u003c/form\u003e"
+      },
+      {
+        "status": 303,
+        "headers": {
+          "cache-control": "no-store",
+          "location": "\u003corigin\u003e/auth/callback?code=%3Ccode%3E\u0026state=%3Cstate%3E",
+          "referrer-policy": "no-referrer"
+        },
+        "body": ""
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "accessToken": "\u003ctoken\u003e",
+          "capabilities": {
+            "flags": {
+              "relay.use": true
+            },
+            "refreshedAt": "\u003ctimestamp\u003e"
+          },
+          "cloud": {
+            "cloudProfileId": "\u003cuuid\u003e",
+            "email": "admin@example.com",
+            "linkedAt": "\u003ctimestamp\u003e",
+            "userId": "admin"
+          },
+          "expiresAt": "\u003ctimestamp\u003e",
+          "organizations": [],
+          "refreshToken": "\u003ctoken\u003e"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "accessToken": "\u003ctoken\u003e",
+          "capabilities": {
+            "flags": {
+              "relay.use": true
+            },
+            "refreshedAt": "\u003ctimestamp\u003e"
+          },
+          "cloud": {
+            "cloudProfileId": "\u003cuuid\u003e",
+            "email": "admin@example.com",
+            "linkedAt": "\u003ctimestamp\u003e",
+            "userId": "admin"
+          },
+          "expiresAt": "\u003ctimestamp\u003e",
+          "organizations": [],
+          "refreshToken": "\u003ctoken\u003e"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "accessToken": "\u003ctoken\u003e",
+          "capabilities": {
+            "flags": {
+              "relay.use": true
+            },
+            "refreshedAt": "\u003ctimestamp\u003e"
+          },
+          "cloud": {
+            "cloudProfileId": "\u003cuuid\u003e",
+            "email": "admin@example.com",
+            "linkedAt": "\u003ctimestamp\u003e",
+            "userId": "admin"
+          },
+          "expiresAt": "\u003ctimestamp\u003e",
+          "organizations": [],
+          "refreshToken": "\u003ctoken\u003e"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "capabilities": {
+            "flags": {
+              "relay.use": true
+            },
+            "refreshedAt": "\u003ctimestamp\u003e"
+          },
+          "cloud": {
+            "cloudProfileId": "\u003cuuid\u003e",
+            "email": "admin@example.com",
+            "linkedAt": "\u003ctimestamp\u003e",
+            "userId": "admin"
+          },
+          "organizations": []
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "accessToken": "\u003ctoken\u003e",
+          "capabilities": {
+            "flags": {
+              "relay.use": true
+            },
+            "refreshedAt": "\u003ctimestamp\u003e"
+          },
+          "cloud": {
+            "cloudProfileId": "\u003cuuid\u003e",
+            "email": "admin@example.com",
+            "linkedAt": "\u003ctimestamp\u003e",
+            "userId": "admin"
+          },
+          "expiresAt": "\u003ctimestamp\u003e",
+          "organizations": [],
+          "refreshToken": "\u003ctoken\u003e"
+        }
+      },
+      {
+        "status": 403,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "organization_not_found"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "unauthorized"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_grant"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "unauthorized"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_grant"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_grant"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "unauthorized"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "unauthorized"
+        }
+      }
+    ],
+    "body-limits-and-malformed": [
+      {
+        "status": 413,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "request_too_large"
+        }
+      },
+      {
+        "status": 413,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "request_too_large"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      }
+    ],
+    "health-and-discovery": [
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "public, max-age=300",
+          "content-type": "application/json"
+        },
+        "body": {
+          "keys": [
+            {
+              "alg": "ES256",
+              "crv": "P-256",
+              "kid": "\u003ctoken\u003e",
+              "kty": "EC",
+              "use": "sig",
+              "x": "\u003ctoken\u003e",
+              "y": "\u003ctoken\u003e"
+            }
+          ]
+        }
+      },
+      {
+        "status": 404,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "text/plain; charset=UTF-8"
+        },
+        "body": "404 Not Found"
+      },
+      {
+        "status": 404,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "text/plain; charset=UTF-8"
+        },
+        "body": "404 Not Found"
+      }
+    ],
+    "rate-limit": [
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 429,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "rate_limited"
+        }
+      }
+    ],
+    "server-sign-in": [
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true
+        }
+      },
+      {
+        "status": 404,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "unknown_client"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "claimToken": "\u003ctoken\u003e",
+          "expiresInSeconds": 600,
+          "intervalSeconds": 5,
+          "requestId": "\u003ctoken\u003e",
+          "userCode": "\u003cuser_code\u003e",
+          "verificationUrl": "\u003corigin\u003e/v1/server-sign-in/approve?request=\u003ctoken\u003e"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "pending"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "ok": true
+        }
+      },
+      {
+        "status": 404,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "unknown_request"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "claimToken": "\u003ctoken\u003e",
+          "expiresInSeconds": 600,
+          "intervalSeconds": 5,
+          "requestId": "\u003ctoken\u003e",
+          "userCode": "\u003cuser_code\u003e",
+          "verificationUrl": "\u003corigin\u003e/v1/server-sign-in/approve?request=\u003ctoken\u003e"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "content-type": "text/html; charset=UTF-8",
+          "referrer-policy": "no-referrer"
+        },
+        "body": "\u003c!doctype html\u003e\u003ctitle\u003eOrca sign in\u003c/title\u003e\u003ch1\u003eApprove server sign-in\u003c/h1\u003e\u003cp\u003eApprove sign-in code \u003cstrong\u003e\u003cuser_code\u003e\u003c/strong\u003e from \u003cstrong\u003eparity machine\u003c/strong\u003e (darwin).\u003c/p\u003e\u003cform method=\"post\"\u003e\u003cinput type=\"hidden\" name=\"request\" value=\"\u003ctoken\u003e\"\u003e\u003clabel\u003eAdmin secret \u003cinput type=\"password\" name=\"secret\" required autofocus\u003e\u003c/label\u003e \u003cbutton name=\"action\" value=\"approve\"\u003eApprove\u003c/button\u003e \u003cbutton name=\"action\" value=\"deny\"\u003eDeny\u003c/button\u003e\u003c/form\u003e"
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "content-type": "text/html; charset=UTF-8",
+          "referrer-policy": "no-referrer"
+        },
+        "body": "\u003c!doctype html\u003e\u003ctitle\u003eOrca sign in\u003c/title\u003e\u003ch1\u003eOrca sign in\u003c/h1\u003e\u003cp\u003eSign-in code \u003cuser_code\u003e approved. You can close this page.\u003c/p\u003e"
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "content-type": "text/html; charset=UTF-8",
+          "referrer-policy": "no-referrer"
+        },
+        "body": "\u003c!doctype html\u003e\u003ctitle\u003eOrca sign in\u003c/title\u003e\u003ch1\u003eOrca sign in\u003c/h1\u003e\u003cp\u003eSign-in code \u003cuser_code\u003e was already approved.\u003c/p\u003e"
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "\u003ctoken\u003e",
+          "redirectUri": "\u003corigin\u003e/v1/desktop/auth/server-sign-in/code",
+          "status": "approved"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "accessToken": "\u003ctoken\u003e",
+          "capabilities": {
+            "flags": {
+              "relay.use": true
+            },
+            "refreshedAt": "\u003ctimestamp\u003e"
+          },
+          "cloud": {
+            "cloudProfileId": "\u003cuuid\u003e",
+            "email": "admin@example.com",
+            "linkedAt": "\u003ctimestamp\u003e",
+            "userId": "admin"
+          },
+          "expiresAt": "\u003ctimestamp\u003e",
+          "organizations": [],
+          "refreshToken": "\u003ctoken\u003e"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "claimToken": "\u003ctoken\u003e",
+          "expiresInSeconds": 600,
+          "intervalSeconds": 5,
+          "requestId": "\u003ctoken\u003e",
+          "userCode": "\u003cuser_code\u003e",
+          "verificationUrl": "\u003corigin\u003e/v1/server-sign-in/approve?request=\u003ctoken\u003e"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "content-type": "text/html; charset=UTF-8",
+          "referrer-policy": "no-referrer"
+        },
+        "body": "\u003c!doctype html\u003e\u003ctitle\u003eOrca sign in\u003c/title\u003e\u003ch1\u003eOrca sign in\u003c/h1\u003e\u003cp\u003eSign-in code \u003cuser_code\u003e denied. You can close this page.\u003c/p\u003e"
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "denied"
+        }
+      },
+      {
+        "status": 404,
+        "headers": {
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "content-type": "text/html; charset=UTF-8",
+          "referrer-policy": "no-referrer"
+        },
+        "body": "\u003c!doctype html\u003e\u003ctitle\u003eOrca sign in\u003c/title\u003e\u003ch1\u003eOrca sign in\u003c/h1\u003e\u003cp\u003eThis sign-in request is unknown. Open the link shown by Orca on your server again.\u003c/p\u003e"
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      },
+      {
+        "status": 404,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "unknown_request"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "content-type": "text/html; charset=UTF-8",
+          "referrer-policy": "no-referrer"
+        },
+        "body": "\u003c!doctype html\u003e\u003ctitle\u003eOrca sign in\u003c/title\u003e\u003ch1\u003eOrca sign in\u003c/h1\u003e\u003cp\u003eThis address is only used internally during Orca sign-in. There is nothing to show here.\u003c/p\u003e"
+      }
+    ],
+    "upstream-oidc": [
+      {
+        "status": 303,
+        "headers": {
+          "cache-control": "no-store",
+          "location": "\u003corigin\u003e/authorize?client_id=parity-upstream-client\u0026code_challenge=%3Ccode_challenge%3E\u0026code_challenge_method=S256\u0026nonce=%3Cnonce%3E\u0026redirect_uri=%3Corigin%3E%2Fv1%2Fdesktop%2Fauth%2Fupstream%2Fcallback\u0026response_type=code\u0026scope=openid+email+profile\u0026state=%3Cstate%3E",
+          "referrer-policy": "no-referrer"
+        },
+        "body": ""
+      },
+      {
+        "status": 303,
+        "headers": {
+          "cache-control": "no-store",
+          "location": "\u003corigin\u003e/auth/callback?code=%3Ccode%3E\u0026state=%3Cstate%3E",
+          "referrer-policy": "no-referrer"
+        },
+        "body": ""
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_grant"
+        }
+      },
+      {
+        "status": 303,
+        "headers": {
+          "cache-control": "no-store",
+          "location": "\u003corigin\u003e/authorize?client_id=parity-upstream-client\u0026code_challenge=%3Ccode_challenge%3E\u0026code_challenge_method=S256\u0026nonce=%3Cnonce%3E\u0026redirect_uri=%3Corigin%3E%2Fv1%2Fdesktop%2Fauth%2Fupstream%2Fcallback\u0026response_type=code\u0026scope=openid+email+profile\u0026state=%3Cstate%3E",
+          "referrer-policy": "no-referrer"
+        },
+        "body": ""
+      },
+      {
+        "status": 303,
+        "headers": {
+          "cache-control": "no-store",
+          "location": "\u003corigin\u003e/auth/callback?error=access_denied\u0026state=%3Cstate%3E",
+          "referrer-policy": "no-referrer"
+        },
+        "body": ""
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_grant"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; form-action 'self' http://127.0.0.1:*; base-uri 'none'; frame-ancestors 'none'",
+          "content-type": "text/html; charset=UTF-8"
+        },
+        "body": "\u003c!doctype html\u003e\u003ctitle\u003eOrca sign in\u003c/title\u003e\u003ch1\u003eOrca sign in\u003c/h1\u003e\u003cform method=\"post\"\u003e\u003clabel\u003eAdmin secret \u003cinput type=\"password\" name=\"secret\" required autofocus\u003e\u003c/label\u003e\u003cbutton\u003eSign in\u003c/button\u003e\u003c/form\u003e"
+      },
+      {
+        "status": 303,
+        "headers": {
+          "cache-control": "no-store",
+          "location": "\u003corigin\u003e/auth/callback?code=%3Ccode%3E\u0026state=%3Cstate%3E",
+          "referrer-policy": "no-referrer"
+        },
+        "body": ""
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_grant"
+        }
+      },
+      {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_credentials"
+        }
+      },
+      {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "invalid_request"
+        }
+      }
+    ]
+  }
+}

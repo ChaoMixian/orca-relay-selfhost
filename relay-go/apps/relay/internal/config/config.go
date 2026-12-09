@@ -58,7 +58,10 @@ type RelayCellConfig struct {
 
 // RelayConfig is the loaded process configuration.
 type RelayConfig struct {
-	Port                 int
+	Port int
+	// BindHost optionally restricts the listener (deployment hardening). Empty
+	// keeps the upstream behaviour of listening on every interface.
+	BindHost             string
 	PublicURL            string
 	CellURL              string
 	AuthIssuer           string
@@ -288,12 +291,17 @@ func LoadRelayConfigWithOptions(env map[string]string, options LoadOptions) (Rel
 		}
 	}
 
+	bindHost := strings.TrimSpace(env["ORCA_RELAY_BIND"])
+	if strings.ContainsAny(bindHost, " /\t") {
+		return RelayConfig{}, errors.New("ORCA_RELAY_BIND must be a host without spaces")
+	}
 	runtimeServiceAccount := parsed.runtimeServiceAccount
 	if runtimeServiceAccount == "" {
 		runtimeServiceAccount = parsed.deployServiceAccount
 	}
 	return RelayConfig{
 		Port:                              parsed.port,
+		BindHost:                          bindHost,
 		PublicURL:                         publicURL,
 		CellURL:                           ownCell.URL,
 		AuthIssuer:                        authIssuer,

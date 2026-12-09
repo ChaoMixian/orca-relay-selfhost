@@ -225,7 +225,11 @@ func Run() error {
 		})
 	}
 
-	listener, err := net.Listen("tcp", ":"+strconv.Itoa(cfg.Port))
+	listenAddr := ":" + strconv.Itoa(cfg.Port)
+	if cfg.BindHost != "" {
+		listenAddr = net.JoinHostPort(cfg.BindHost, strconv.Itoa(cfg.Port))
+	}
+	listener, err := net.Listen("tcp", listenAddr)
 	if err != nil {
 		server.Stop()
 		if cellFlagChannel != nil {

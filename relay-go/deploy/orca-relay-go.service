@@ -1,0 +1,26 @@
+[Unit]
+Description=Orca self-hosted relay (Go)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=orca-relay-go
+Group=orca-relay-go
+EnvironmentFile=/opt/orca-relay-go/orca-relay.env
+ExecStart=/opt/orca-relay-go/orca-relay
+WorkingDirectory=/var/lib/orca-relay-go
+StateDirectory=orca-relay-go
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/orca-relay-go
+LimitNOFILE=65536
+# Go runtime: bounded heap target (override in the unit if the host is larger).
+Environment=GOMEMLIMIT=768MiB
+
+[Install]
+WantedBy=multi-user.target

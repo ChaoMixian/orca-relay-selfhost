@@ -55,12 +55,12 @@ func sqliteQuery(ctx context.Context, executor sqliteExecutor, sqlText string, p
 			return nil, err
 		}
 		result := make([]SqlRow, 0)
+		values := make([]any, len(columns))
+		pointers := make([]any, len(columns))
+		for index := range values {
+			pointers[index] = &values[index]
+		}
 		for rows.Next() {
-			values := make([]any, len(columns))
-			pointers := make([]any, len(columns))
-			for index := range values {
-				pointers[index] = &values[index]
-			}
 			if err := rows.Scan(pointers...); err != nil {
 				return nil, err
 			}

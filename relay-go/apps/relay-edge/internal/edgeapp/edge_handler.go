@@ -173,6 +173,7 @@ func (e *EdgeHandler) ServeHTTP(writer http.ResponseWriter, request *http.Reques
 		connID, ok := host.AllocateConnID(relayHostID)
 		if !ok {
 			metric(env, metricNotOnEdge, 1, "", nil, "", place)
+			env.Objects.DiscardHostIfEmpty(relayHostID)
 			notOnEdge(writer, request)
 			return
 		}

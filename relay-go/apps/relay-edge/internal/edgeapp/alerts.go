@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -399,6 +400,15 @@ func ProbeEdge(ctx context.Context, baseURL string) string {
 	return probeUnauthenticatedUpgrade(ctx, strings.TrimRight(baseURL, "/")+"/v1/host/control", "control")
 }
 
+// alertProbeTransport disables HTTP/2: an Upgrade handshake is HTTP/1.1, and
+// net/http refuses to send it over h2.
+func alertProbeTransport() *http.Transport {
+	return &http.Transport{
+		ForceAttemptHTTP2: false,
+		TLSNextProto:      map[string]func(string, *tls.Conn) http.RoundTripper{},
+	}
+}
+
 func probeUnauthenticatedUpgrade(ctx context.Context, target, what string) string {
 	started := nowMs()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
@@ -411,7 +421,7 @@ func probeUnauthenticatedUpgrade(ctx context.Context, target, what string) strin
 	key := make([]byte, 16)
 	_, _ = rand.Read(key)
 	request.Header.Set("sec-websocket-key", base64.StdEncoding.EncodeToString(key))
-	client := &http.Client{Timeout: PROBE_TIMEOUT_MS * time.Millisecond}
+	client := &http.Client{Timeout: PROBE_TIMEOUT_MS * time.Millisecond, Transport: alertProbeTransport()}
 	response, err := client.Do(request)
 	if err != nil {
 		return "unauthenticated " + what + " upgrade failed: " + err.Error()
@@ -434,7 +444,7 @@ func ProbeObject(ctx context.Context, baseURL string) string {
 	if err != nil {
 		return "object health check failed: " + err.Error()
 	}
-	client := &http.Client{Timeout: PROBE_TIMEOUT_MS * time.Millisecond}
+	client := &http.Client{Timeout: PROBE_TIMEOUT_MS * time.Millisecond, Transport: alertProbeTransport()}
 	response, err := client.Do(request)
 	if err != nil {
 		return "object health check failed: " + err.Error()

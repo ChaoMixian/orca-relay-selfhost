@@ -12,7 +12,15 @@ import (
 // startNativeCommand builds, configures, and starts a command.
 func startNativeCommand(file string, args []string, options SpawnOptions) (*Child, *exec.Cmd, error) {
 	executable := lookupExecutable(file, options.Env)
-	cmd := exec.Command(executable, args...)
+	var cmd *exec.Cmd
+	if runtime.GOOS != "windows" && options.Env != nil && executable == file &&
+		!strings.ContainsAny(file, `/\`) {
+		// A supplied environment's PATH is authoritative. Constructing the command
+		// directly prevents os/exec from re-resolving the bare name on the parent PATH.
+		cmd = &exec.Cmd{Path: executable, Args: append([]string{executable}, args...)}
+	} else {
+		cmd = exec.Command(executable, args...)
+	}
 	if options.Argv0 != "" {
 		cmd.Args[0] = options.Argv0
 	}
@@ -108,6 +116,19 @@ func closePipes(stdin io.WriteCloser, stdout, stderr io.ReadCloser) {
 	}
 }
 
+// isExecutableFile mirrors execvp: a regular file with an execute bit on POSIX,
+// and mere existence on Windows where execute bits are not meaningful.
+func isExecutableFile(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	if runtime.GOOS == "windows" {
+		return true
+	}
+	return info.Mode().Perm()&0o111 != 0
+}
+
 // lookupExecutable resolves bare program names against the supplied environment's
 // PATH (libuv does not use the parent PATH when an environment is supplied).
 func lookupExecutable(program string, env map[string]string) string {
@@ -132,7 +153,7 @@ func lookupExecutable(program string, env map[string]string) string {
 		}
 		for _, extension := range extensions {
 			candidate := filepath.Join(directory, program+extension)
-			if statFile(candidate) != nil {
+			if isExecutableFile(candidate) {
 				return candidate
 			}
 		}

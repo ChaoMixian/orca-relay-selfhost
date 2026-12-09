@@ -130,10 +130,10 @@ func TestVerifyCredential(t *testing.T) {
 	body := func(token, kind string) VerifyBody {
 		return VerifyBody{RelayHostID: testHostID, Kind: kind, TokenHash: HashCredential(token)}
 	}
-	if result := verifyCredential(store, testCell, body(rotated, "resume")); result.Outcome != "verified" || result.RelayDeviceID != "phone-edge" || result.AssignmentEpoch != 3 {
+	if result := mustVerify(t, store, testCell, body(rotated, "resume")); result.Outcome != "verified" || result.RelayDeviceID != "phone-edge" || result.AssignmentEpoch != 3 {
 		t.Fatalf("current = %+v", result)
 	}
-	if result := verifyCredential(store, testCell, body(good, "resume")); result.Outcome != "verified" {
+	if result := mustVerify(t, store, testCell, body(good, "resume")); result.Outcome != "verified" {
 		t.Fatalf("grace = %+v", result)
 	}
 
@@ -148,7 +148,7 @@ func TestVerifyCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, token := range []string{strings.Repeat("B", 43), good, rotated} {
-		if result := verifyCredential(revokedStore, testCell, body(token, "resume")); result.Outcome != "none" {
+		if result := mustVerify(t, revokedStore, testCell, body(token, "resume")); result.Outcome != "none" {
 			t.Fatalf("refused token = %+v", result)
 		}
 	}
@@ -162,10 +162,10 @@ func TestVerifyCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result := verifyCredential(inviteStore, testCell, body(invite.InviteToken, "invite")); result.Outcome != "verified" || result.RelayDeviceID != "phone-new" {
+	if result := mustVerify(t, inviteStore, testCell, body(invite.InviteToken, "invite")); result.Outcome != "verified" || result.RelayDeviceID != "phone-new" {
 		t.Fatalf("invite = %+v", result)
 	}
-	if result := verifyCredential(inviteStore, testCell, body(invite.InviteToken, "resume")); result.Outcome != "none" {
+	if result := mustVerify(t, inviteStore, testCell, body(invite.InviteToken, "resume")); result.Outcome != "none" {
 		t.Fatalf("invite as resume = %+v", result)
 	}
 }
@@ -175,7 +175,7 @@ func TestVerifyCredentialNotHere(t *testing.T) {
 	now := nowMs()
 	good := strings.Repeat("A", 43)
 	body := VerifyBody{RelayHostID: testHostID, Kind: "resume", TokenHash: HashCredential(good)}
-	if result := verifyCredential(store, testCell, body); result.Outcome != "not_here" {
+	if result := mustVerify(t, store, testCell, body); result.Outcome != "not_here" {
 		t.Fatalf("unplaced = %+v", result)
 	}
 	devices := []DeviceRow{testDevice("phone-a", good, nil)}
@@ -184,17 +184,17 @@ func TestVerifyCredentialNotHere(t *testing.T) {
 	}
 	otherHost := body
 	otherHost.RelayHostID = "otherhost0000001"
-	if result := verifyCredential(store, testCell, otherHost); result.Outcome != "not_here" {
+	if result := mustVerify(t, store, testCell, otherHost); result.Outcome != "not_here" {
 		t.Fatalf("other host = %+v", result)
 	}
 	store.FreezeForExport(now)
-	if result := verifyCredential(store, testCell, body); result.Outcome != "not_here" {
+	if result := mustVerify(t, store, testCell, body); result.Outcome != "not_here" {
 		t.Fatalf("frozen = %+v", result)
 	}
 	if _, err := store.ApplyAssignment(AssignBody{UserID: testUser, RelayHostID: testHostID, CellID: "us-c1", AssignmentEpoch: 2}, now); err != nil {
 		t.Fatal(err)
 	}
-	if result := verifyCredential(store, testCell, body); result.Outcome != "not_here" {
+	if result := mustVerify(t, store, testCell, body); result.Outcome != "not_here" {
 		t.Fatalf("moved = %+v", result)
 	}
 }
@@ -257,4 +257,13 @@ func openRawSQLite(t *testing.T) *sql.DB {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	return db
+}
+
+func mustVerify(t *testing.T, store *ObjectStore, cellID string, body VerifyBody) VerifyResult {
+	t.Helper()
+	result, err := verifyCredential(store, cellID, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
 }

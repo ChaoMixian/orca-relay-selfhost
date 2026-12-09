@@ -2,10 +2,15 @@ package edgeapp
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 func TestAdminTokenBinding(t *testing.T) {
@@ -155,4 +160,46 @@ func TestAdminHTTPStatusesAndReplay(t *testing.T) {
 		t.Fatalf("bad drain status = %d", status)
 	}
 	_ = time.Now()
+}
+
+func TestRemoteJWKSUnknownKidUsesCooldown(t *testing.T) {
+	keys := newTestKeys(t)
+	var hits atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		hits.Add(1)
+		writer.Header().Set("content-type", "application/json")
+		_, _ = writer.Write([]byte(keys.jwks))
+	}))
+	t.Cleanup(server.Close)
+	env := &Env{JwksURL: server.URL, JWTAudience: testAudience, Logf: func(string, ...any) {}}
+	source := newJWTKeySource(env)
+	known := &jwt.Token{Header: map[string]any{"alg": "ES256", "kid": "test"}}
+	if _, err := source.keyfunc(known); err != nil {
+		t.Fatalf("known kid: %v", err)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("initial fetches = %d", hits.Load())
+	}
+	unknown := &jwt.Token{Header: map[string]any{"alg": "ES256", "kid": "other"}}
+	if _, err := source.keyfunc(unknown); !errors.Is(err, errJWKSNoMatchingKey) {
+		t.Fatalf("unknown kid error = %v", err)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("unknown kid forced a fetch: %d", hits.Load())
+	}
+}
+
+func TestDatabaseTransientClassification(t *testing.T) {
+	if !isDatabaseTransient(&EdgeDatabaseError{Cause: errors.New("dial failed")}) {
+		t.Fatal("wrapped connect failure not transient")
+	}
+	if !isDatabaseTransient(errors.New("connect timeout")) {
+		t.Fatal("connect timeout not transient")
+	}
+	if !isDatabaseTransient(errors.New("Connection terminated unexpectedly")) {
+		t.Fatal("terminated connection not transient")
+	}
+	if isDatabaseTransient(errors.New("constraint failed")) {
+		t.Fatal("constraint failure treated as transient")
+	}
 }

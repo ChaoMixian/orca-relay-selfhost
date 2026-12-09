@@ -154,7 +154,12 @@ func (r *remoteJWKS) keyfunc(token *jwt.Token) (any, error) {
 		if err == nil || errors.Is(err, errJWKSMultipleMatchingKey) {
 			return key, err
 		}
-		// No matching key: auth may have rotated; reload once.
+		// A set fetched moments ago is auth's answer; do not hammer it for an
+		// unknown kid before the same 30 s retry cooldown jose uses.
+		if now-fetchedAt < jwksRetryAfterMs {
+			return key, err
+		}
+		// No matching key and the set is older: auth may have rotated.
 	}
 	loaded, err := r.load()
 	if err == nil {

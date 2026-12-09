@@ -1,0 +1,24 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/Chaomixian/orca-relay-selfhost/relay-go/perf
+cpu: Apple M4 Pro
+BenchmarkControlParse/HostHello-12     	  475237	      2516 ns/op	    2521 B/op	      42 allocs/op
+BenchmarkControlParse/InviteCreate-12  	 1000000	      1104 ns/op	    1832 B/op	      22 allocs/op
+BenchmarkControlParse/Heartbeat-12     	 1872477	       638.4 ns/op	    1560 B/op	      16 allocs/op
+BenchmarkControlPayloadStrip-12        	  938691	      1303 ns/op	    1153 B/op	      24 allocs/op
+BenchmarkControlDispatch/device-revoke-12         	  362620	      3320 ns/op	    3900 B/op	      64 allocs/op
+BenchmarkControlDispatch/pong-12                  	 1844281	       646.7 ns/op	     960 B/op	      16 allocs/op
+BenchmarkControlDispatch/invite-create-12         	  359599	      3313 ns/op	    3900 B/op	      64 allocs/op
+BenchmarkControlJSONMapUnmarshal-12               	  933794	      1285 ns/op	     864 B/op	      23 allocs/op
+BenchmarkHTTPHealth/cell-12                       	 2855814	       417.1 ns/op	     656 B/op	      11 allocs/op
+BenchmarkHTTPHealth/director-12                   	 2359351	       506.3 ns/op	     752 B/op	      13 allocs/op
+BenchmarkHTTPHealthRoundTrip-12                   	   31923	     41332 ns/op	    6608 B/op	      78 allocs/op
+BenchmarkHTTPConnectReject/invalid-host-12        	  853269	      1299 ns/op	    8645 B/op	      12 allocs/op
+BenchmarkHTTPConnectReject/capacity-12            	  989920	      1241 ns/op	    8645 B/op	      12 allocs/op
+BenchmarkSpliceForward/1KiB-12                    	  274339	      4150 ns/op	 246.75 MB/s	    5512 B/op	      14 allocs/op
+BenchmarkSpliceForward/64KiB-12                   	   12298	    105084 ns/op	 623.65 MB/s	  341900 B/op	      38 allocs/op
+BenchmarkSpliceForward/1MiB-12                    	     726	   1901953 ns/op	 551.32 MB/s	 5504671 B/op	      54 allocs/op
+BenchmarkCredentialReserveInvite-12               	   21184	     55236 ns/op	    4090 B/op	      86 allocs/op
+BenchmarkCredentialReserveResume-12               	   63051	     19060 ns/op	    4447 B/op	     103 allocs/op
+BenchmarkCredentialResumeLookup-12                	  117026	     10079 ns/op	    2718 B/op	      56 allocs/op
+BenchmarkCredentialInstall-12                     	

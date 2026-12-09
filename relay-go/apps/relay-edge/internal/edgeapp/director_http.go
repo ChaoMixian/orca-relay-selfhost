@@ -80,12 +80,12 @@ func handleDirector(writer http.ResponseWriter, request *http.Request, ctx *Dire
 	if answer.skipWrite {
 		return
 	}
+	if answer.retryAfter != 0 {
+		writer.Header().Set("Retry-After", strconvItoa(answer.retryAfter))
+	}
 	if answer.payload != nil {
 		writeJSON(writer, answer.status, answer.payload)
 		return
-	}
-	if answer.retryAfter != 0 {
-		writer.Header().Set("Retry-After", strconvItoa(answer.retryAfter))
 	}
 	writer.WriteHeader(answer.status)
 }
@@ -232,9 +232,12 @@ func directorResolve(request *http.Request, ctx *DirectorContext) directorAnswer
 	if parseErr != nil {
 		return directorError(http.StatusBadRequest, "invalid_request", 0)
 	}
-	answer := ctx.Env.Objects.Host(resolve.RelayHostID).DirectorVerify(VerifyBody{
+	answer, verifyErr := ctx.Env.Objects.Host(resolve.RelayHostID).DirectorVerify(VerifyBody{
 		RelayHostID: resolve.RelayHostID, Kind: "resume", TokenHash: HashCredential(resolve.ResumeToken),
 	}, ctx.Config.EdgeURL)
+	if verifyErr != nil {
+		return directorError(http.StatusServiceUnavailable, "assignment_temporarily_unavailable", directorRetryAfter)
+	}
 	if answer.Outcome != "verified" {
 		return directorError(http.StatusUnauthorized, "invalid_credential", 0)
 	}
@@ -282,7 +285,10 @@ func answerInviteFrame(data string, relayHostID string, host *HostRelay, fallbac
 	if err != nil {
 		return inviteRefusal(int(relaycontract.RelayCloseCodeBadOuterCredential), "invalid relay auth")
 	}
-	answer := host.DirectorVerify(VerifyBody{RelayHostID: relayHostID, Kind: "invite", TokenHash: HashCredential(auth.Credential)}, fallbackCellURL)
+	answer, err := host.DirectorVerify(VerifyBody{RelayHostID: relayHostID, Kind: "invite", TokenHash: HashCredential(auth.Credential)}, fallbackCellURL)
+	if err != nil {
+		return inviteRefusal(int(relaycontract.RelayCloseCodeLimitExceeded), "relay temporarily unavailable")
+	}
 	if answer.Outcome != "verified" {
 		return inviteRefusal(int(relaycontract.RelayCloseCodeBadOuterCredential), "invalid invite")
 	}

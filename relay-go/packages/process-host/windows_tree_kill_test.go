@@ -252,6 +252,37 @@ func TestWindowsTreeKillAbandonsAfterRootExitWindow(t *testing.T) {
 	}
 }
 
+func TestWindowsTreeKillIsOwnedByChildHandle(t *testing.T) {
+	t.Cleanup(func() { SetWindowsTaskkillLauncherForTests(nil) })
+	var fake *fakeTaskkill
+	SetWindowsTaskkillLauncherForTests(func(int) (TaskkillProcess, error) {
+		fake = &fakeTaskkill{pid: 900}
+		return fake, nil
+	})
+	child := testChild(1234)
+	first := StartWindowsTreeKill(child, 1234, func() {})
+	if got := WindowsTreeKillFor(child); got != first {
+		t.Fatal("tree kill is not owned by the child handle")
+	}
+	fake.EmitClose(128)
+	if verdict := waitVerdict(t, first); verdict != WindowsTreeKillSettledUnverifiable {
+		t.Fatalf("verdict = %s", verdict)
+	}
+	if TrackedWindowsTreeKill(child) != nil {
+		t.Fatal("unverifiable kill still tracked")
+	}
+	if got := WindowsTreeKillFor(child); got != first {
+		t.Fatal("failure dropped the handle-owned kill")
+	}
+	retry := StartWindowsTreeKill(child, 1234, func() {})
+	if retry == first {
+		t.Fatal("retry reused unverifiable kill")
+	}
+	if got := WindowsTreeKillFor(child); got != retry {
+		t.Fatal("retry was not stored on the child handle")
+	}
+}
+
 func TestWindowsTreeKillNeverJoinsReusedPid(t *testing.T) {
 	t.Cleanup(func() { SetWindowsTaskkillLauncherForTests(nil) })
 	launches := 0

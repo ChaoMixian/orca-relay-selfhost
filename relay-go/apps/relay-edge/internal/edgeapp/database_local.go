@@ -180,6 +180,13 @@ func (t *sqliteTransaction) Close() error { return nil }
 
 // PostgresDatabase is the edge's Postgres backend: a short-lived client per
 // operation, as the Worker's Hyperdrive path does.
+// EdgeDatabaseError marks a connection failure as the database's, without
+// echoing the URL (the cells' EdgeDatabaseError).
+type EdgeDatabaseError struct{ Cause error }
+
+func (e *EdgeDatabaseError) Error() string { return "database_unavailable" }
+func (e *EdgeDatabaseError) Unwrap() error { return e.Cause }
+
 type PostgresDatabase struct {
 	connectionString string
 	onOp             func(ms int64, outcome string)
@@ -274,7 +281,7 @@ func (d *PostgresDatabase) query(ctx context.Context, sqlText string, params []a
 	defer cancel()
 	connection, err := pgx.Connect(ctx, d.connectionString)
 	if err != nil {
-		return nil, err
+		return nil, &EdgeDatabaseError{Cause: err}
 	}
 	defer connection.Close(contextBackground())
 	return postgresQuery(ctx, connection, sqlText, params)
@@ -314,7 +321,7 @@ func (d *PostgresDatabase) transaction(ctx context.Context, operation func(conte
 func (d *PostgresDatabase) runTransaction(ctx context.Context, operation func(context.Context, RelayDatabase) error) error {
 	connection, err := pgx.Connect(ctx, d.connectionString)
 	if err != nil {
-		return err
+		return &EdgeDatabaseError{Cause: err}
 	}
 	defer connection.Close(contextBackground())
 	transaction, err := connection.Begin(ctx)

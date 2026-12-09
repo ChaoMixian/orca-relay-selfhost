@@ -150,6 +150,8 @@ type Child struct {
 	stdout io.ReadCloser
 	stderr io.ReadCloser
 
+	windowsTreeKill *WindowsTreeKill
+
 	killFn func(signal os.Signal) error
 }
 

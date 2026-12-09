@@ -118,6 +118,30 @@ type barrierPromise struct {
 	result bool
 }
 
+// barrierVerification mirrors the TypeScript grace rule: POSIX trusts only the
+// forced tree termination, Windows accepts either the initial signal or force.
+func barrierVerification(platform string, initial, force bool) bool {
+	if platform == "win32" {
+		return initial || force
+	}
+	return force
+}
+
+// barrierIsCustom reports whether the barrier carries object hooks rather than
+// being the true/simple form.
+func barrierIsCustom(barrier *TerminationBarrier) bool {
+	return barrier != nil && (barrier.Signal != nil || barrier.Force != nil || barrier.ObserveStderr != nil)
+}
+
+// barrierCreatesPosixGroup mirrors createPosixGroupTermination's selection:
+// only the simple barrier and wait-for-posix-group use an owned group.
+func barrierCreatesPosixGroup(barrier *TerminationBarrier) bool {
+	if barrier == nil {
+		return false
+	}
+	return barrier.WaitForPosixGroup || !barrierIsCustom(barrier)
+}
+
 func (p *barrierPromise) wait() bool {
 	<-p.done
 	return p.result
@@ -185,7 +209,7 @@ func (l *runLoop) start() error {
 				l.emit(groupTerminatedEvent{})
 			})
 		}
-	} else if l.spec.TerminationBarrier != nil && currentPlatform() != "win32" {
+	} else if barrierCreatesPosixGroup(l.spec.TerminationBarrier) && currentPlatform() != "win32" {
 		waitForGroup := l.spec.TerminationBarrier.WaitForPosixGroup
 		group := NewPosixGroupTermination(child, func() {
 			l.reporter.Report()
@@ -352,7 +376,7 @@ func (l *runLoop) handle(event any) {
 		l.handleGraceForce()
 	case graceBarrierResultEvent:
 		l.barrierAttemptComplete = true
-		l.barrierTerminationVerified = event.initial || event.force
+		l.barrierTerminationVerified = barrierVerification(currentPlatform(), event.initial, event.force)
 		l.reporter.ReportIf(l.barrierTerminationVerified)
 		if !l.barrierTerminationVerified {
 			if currentPlatform() == "win32" {
@@ -615,7 +639,7 @@ func (l *runLoop) handleGraceForce() {
 	}
 	promise := l.startInitialBarrier()
 	barrier := l.spec.TerminationBarrier
-	custom := barrier.Signal != nil || barrier.Force != nil || barrier.ObserveStderr != nil
+	custom := barrierIsCustom(barrier)
 	win := currentPlatform() == "win32"
 	go func() {
 		if win && !custom {

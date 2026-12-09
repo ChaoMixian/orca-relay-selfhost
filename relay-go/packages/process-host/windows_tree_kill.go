@@ -64,7 +64,6 @@ type TaskkillLauncher func(rootPid int) (TaskkillProcess, error)
 var (
 	taskkillMu              sync.Mutex
 	launchTaskkill          TaskkillLauncher = launchSystemTaskkill
-	treeKills                                = make(map[*Child]*WindowsTreeKill)
 	taskkillDeadlineMs                       = WindowsTaskkillDeadlineMs
 	taskkillAfterRootExitMs                  = WindowsTaskkillAfterRootExitMs
 )
@@ -98,20 +97,19 @@ func SetWindowsTaskkillLauncherForTests(launcher TaskkillLauncher) {
 
 // TrackedWindowsTreeKill returns a tree kill still usable for this child handle.
 func TrackedWindowsTreeKill(child *Child) *WindowsTreeKill {
-	taskkillMu.Lock()
-	kill := treeKills[child]
-	taskkillMu.Unlock()
+	kill := WindowsTreeKillFor(child)
 	if kill != nil && kill.Verdict() != WindowsTreeKillUnverifiable {
 		return kill
 	}
 	return nil
 }
 
-// WindowsTreeKillFor returns any tree kill started for this handle.
+// WindowsTreeKillFor returns any tree kill started for this handle. Keeping it
+// on the child lets the child and its kill be collected together.
 func WindowsTreeKillFor(child *Child) *WindowsTreeKill {
-	taskkillMu.Lock()
-	defer taskkillMu.Unlock()
-	return treeKills[child]
+	child.mu.Lock()
+	defer child.mu.Unlock()
+	return child.windowsTreeKill
 }
 
 // InFlightWindowsTreeKill returns the tracked kill only while it is live.
@@ -126,14 +124,14 @@ func InFlightWindowsTreeKill(child *Child) *WindowsTreeKill {
 // StartWindowsTreeKill delays the root fallback until taskkill fails or its
 // deadline expires. Existing live/settled kills for the handle are reused.
 func StartWindowsTreeKill(child *Child, rootPid int, killRoot func()) *WindowsTreeKill {
-	taskkillMu.Lock()
-	if existing := treeKills[child]; existing != nil && existing.Verdict() != WindowsTreeKillUnverifiable {
-		taskkillMu.Unlock()
+	child.mu.Lock()
+	if existing := child.windowsTreeKill; existing != nil && existing.Verdict() != WindowsTreeKillUnverifiable {
+		child.mu.Unlock()
 		return existing
 	}
 	kill := &WindowsTreeKill{verdict: WindowsTreeKillLive, settled: make(chan SettledWindowsTreeKillVerdict)}
-	treeKills[child] = kill
-	taskkillMu.Unlock()
+	child.windowsTreeKill = kill
+	child.mu.Unlock()
 
 	taskkillMu.Lock()
 	launcher := launchTaskkill

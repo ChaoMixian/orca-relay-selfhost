@@ -219,7 +219,7 @@ func OpenRelayDatabase(ctx context.Context, input RelayDatabaseOpenInput) (Relay
 		if err := os.MkdirAll(input.DataDir, 0o755); err != nil {
 			return nil, err
 		}
-		handle, err := openSqlite(filepath.Join(input.DataDir, "orca-relay.sqlite"), "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")
+		handle, err := openSqlite(filepath.Join(input.DataDir, "orca-relay.sqlite"), sqliteFilePragmas())
 		if err != nil {
 			return nil, err
 		}
@@ -238,6 +238,21 @@ func OpenRelayDatabase(ctx context.Context, input RelayDatabaseOpenInput) (Relay
 		}
 	}
 	return database, nil
+}
+
+func sqliteFilePragmas() string {
+	pragmas := `PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+PRAGMA busy_timeout = 5000;
+PRAGMA cache_size = -32768;
+PRAGMA temp_store = MEMORY;
+PRAGMA mmap_size = 67108864;
+PRAGMA wal_autocheckpoint = 1000;`
+	switch strings.ToUpper(strings.TrimSpace(os.Getenv("ORCA_RELAY_SQLITE_SYNCHRONOUS"))) {
+	case "NORMAL", "OFF":
+		pragmas += "\nPRAGMA synchronous = " + strings.ToUpper(strings.TrimSpace(os.Getenv("ORCA_RELAY_SQLITE_SYNCHRONOUS"))) + ";"
+	}
+	return pragmas
 }
 
 func openSqlite(dsn, pragmas string) (*sql.DB, error) {
@@ -260,7 +275,7 @@ func openSqlite(dsn, pragmas string) (*sql.DB, error) {
 
 // OpenInMemoryRelayDatabase opens a schema-applied in-memory SQLite database.
 func OpenInMemoryRelayDatabase(ctx context.Context) (RelayDatabase, error) {
-	handle, err := openSqlite(":memory:", "PRAGMA foreign_keys = ON;")
+	handle, err := openSqlite(":memory:", "PRAGMA foreign_keys = ON; PRAGMA cache_size = -32768; PRAGMA temp_store = MEMORY;")
 	if err != nil {
 		return nil, err
 	}

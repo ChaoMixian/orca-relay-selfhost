@@ -293,3 +293,95 @@ func waitFor(t *testing.T, condition func() bool) {
 	}
 	t.Fatal("condition not met")
 }
+
+func TestDirectorVerifyAfterRestartAndDatabaseFailure(t *testing.T) {
+	keys := newTestKeys(t)
+	env, server := testEnvWithDirector(t, keys)
+	env.ObjectsDir = t.TempDir()
+	host := newTestHost(t)
+	jwt := keys.token(t, host.relayHostID, "user-mvp")
+	response := directorRequest(t, server.URL, http.MethodPost, "/v1/assign", `{"v":1,"relayHostId":"`+host.relayHostID+`"}`, "Bearer "+jwt)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("assign = %d", response.StatusCode)
+	}
+	actor := env.Objects.Host(host.relayHostID)
+	actor.mu.Lock()
+	if err := actor.ensureStoreLocked(); err != nil {
+		actor.mu.Unlock()
+		t.Fatal(err)
+	}
+	device := testDevice("phone-edge", strings.Repeat("A", 43), nil)
+	device.UserID = "user-mvp"
+	device.RelayHostID = host.relayHostID
+	if _, err := actor.store.database.Query(context.Background(),
+		`INSERT INTO relay_devices (user_id, relay_host_id, relay_device_id, current_hash, current_version, current_expires_at,
+		 grace_hash, grace_version, grace_expires_at, revoked_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		[]any{device.UserID, device.RelayHostID, device.RelayDeviceID, device.CurrentHash, device.CurrentVersion,
+			device.CurrentExpiresAt, device.GraceHash, device.GraceVersion, device.GraceExpiresAt, device.RevokedAt, device.UpdatedAt}); err != nil {
+		actor.mu.Unlock()
+		t.Fatal(err)
+	}
+	actor.mu.Unlock()
+	// Simulate a process restart: forget the actor, then answer from the file.
+	env.Objects.mu.Lock()
+	restarted := env.Objects.hosts[host.relayHostID]
+	delete(env.Objects.hosts, host.relayHostID)
+	env.Objects.mu.Unlock()
+	restarted.close()
+	resolveBody := `{"v":1,"relayHostId":"` + host.relayHostID + `","resumeToken":"` + strings.Repeat("A", 43) + `"}`
+	response = directorRequest(t, server.URL, http.MethodPost, "/v1/resolve", resolveBody, "")
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("resolve after restart = %d", response.StatusCode)
+	}
+	// A failed read is a retry, never a bad credential.
+	actor = env.Objects.Host(host.relayHostID)
+	actor.mu.Lock()
+	_ = actor.ensureStoreLocked()
+	invite, inviteErr := NewRelayCredentialStore(actor.store.database, nil).CreateInvite(context.Background(), RelayIdentity{UserID: "user-mvp", RelayHostID: host.relayHostID}, "phone-new")
+	_ = actor.ensureDBLocked()
+	_ = actor.db.Close()
+	actor.mu.Unlock()
+	if inviteErr != nil {
+		t.Fatal(inviteErr)
+	}
+	response = directorRequest(t, server.URL, http.MethodPost, "/v1/resolve", resolveBody, "")
+	if response.StatusCode != http.StatusServiceUnavailable || response.Header.Get("Retry-After") != "5" {
+		t.Fatalf("resolve with db down = %d retry=%q", response.StatusCode, response.Header.Get("Retry-After"))
+	}
+	// The invite move answers 4429, never a credential refusal.
+	conn := directorDial(t, server, host.relayHostID)
+	sendJSON(t, conn, map[string]any{"type": "relay-auth", "v": 1, "mode": "connect", "credential": invite.InviteToken})
+	frame := readFrame(t, conn)
+	if frame["type"] != "relay-hello" || frame["code"] != float64(4429) {
+		t.Fatalf("invite frame with db down = %v", frame)
+	}
+}
+
+func directorDial(t *testing.T, server *httptest.Server, relayHostID string) *websocket.Conn {
+	t.Helper()
+	address := server.Listener.Addr().String()
+	dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second, NetDialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, address)
+	}}
+	conn, _, err := dialer.Dial("ws://director.test.example/v1/connect/"+relayHostID, http.Header{"Host": []string{"director.test.example"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return conn
+}
+
+func TestDirectorAssignElsewhereKeepsRetryAfter(t *testing.T) {
+	keys := newTestKeys(t)
+	_, server := testEnvWithDirector(t, keys)
+	host := newTestHost(t)
+	status, _ := adminSend(t, server, "assign", map[string]any{"userId": "user-mvp", "relayHostId": host.relayHostID, "cellId": "c10", "assignmentEpoch": 4, "devices": []any{}}, nil)
+	if status != http.StatusOK {
+		t.Fatal(status)
+	}
+	jwt := keys.token(t, host.relayHostID, "user-mvp")
+	response := directorRequest(t, server.URL, http.MethodPost, "/v1/assign", `{"v":1,"relayHostId":"`+host.relayHostID+`"}`, "Bearer "+jwt)
+	if response.StatusCode != http.StatusServiceUnavailable || response.Header.Get("Retry-After") != "30" {
+		t.Fatalf("elsewhere = %d retry=%q", response.StatusCode, response.Header.Get("Retry-After"))
+	}
+}

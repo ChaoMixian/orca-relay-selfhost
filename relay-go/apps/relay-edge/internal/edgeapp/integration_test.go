@@ -477,3 +477,38 @@ func TestUnpushedHostWritesNoObjectTables(t *testing.T) {
 		t.Fatalf("health = %d", response.StatusCode)
 	}
 }
+
+func TestParseConnIDCanonicalizesSlot(t *testing.T) {
+	base := "AAAAAAAAAAAAAAAA"
+	for _, slot := range []string{"0", "00", "000"} {
+		parsed, ok := parseConnID(base + "." + slot + ".uuid")
+		if !ok {
+			t.Fatalf("slot %q rejected", slot)
+		}
+		if parsed.Object != base+".0" || parsed.Slot != 0 {
+			t.Fatalf("slot %q parsed as %+v", slot, parsed)
+		}
+	}
+}
+
+func TestRegistryEvictsUntouchedHost(t *testing.T) {
+	keys := newTestKeys(t)
+	env := newTestEnv(t, keys)
+	env.ObjectsDir = t.TempDir()
+	server := newTestServer(t, env)
+	host := newTestHost(t)
+	phone := startPhone(t, server.URL, host.relayHostID, b64url([]byte(strings.Repeat("z", 32))))
+	if hello := readFrame(t, phone); hello["code"] != float64(4409) {
+		t.Fatalf("hello = %v", hello)
+	}
+	env.Objects.mu.Lock()
+	_, retained := env.Objects.hosts[host.relayHostID]
+	env.Objects.mu.Unlock()
+	if retained {
+		t.Fatal("unpushed host actor retained")
+	}
+	entries, _ := os.ReadDir(env.ObjectsDir)
+	if len(entries) != 0 {
+		t.Fatalf("unpushed host wrote %d files", len(entries))
+	}
+}

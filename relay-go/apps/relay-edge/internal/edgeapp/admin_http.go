@@ -104,7 +104,10 @@ func runAdminCall(env *Env, op AdminOp, verified *VerifiedAdmin) (int, any) {
 		if err != nil {
 			return http.StatusBadRequest, nil
 		}
-		result := env.Objects.Host(body.RelayHostID).AdminVerify(body, verified.Replay)
+		result, err := env.Objects.Host(body.RelayHostID).AdminVerify(body, verified.Replay)
+		if err != nil {
+			return http.StatusConflict, map[string]any{"error": err.Error()}
+		}
 		if refusal, ok := result.(ReplayRefusal); ok && (refusal.Outcome == "replay" || refusal.Outcome == "jti_full") {
 			return http.StatusConflict, result
 		}

@@ -64,6 +64,26 @@ func (r *Registry) UserHosts(name string) *UserHosts {
 	return actor
 }
 
+// DiscardHostIfEmpty forgets an object that a request created but that holds
+// no sockets and no storage. /v1/connect uses it for an unauthenticated id
+// that turned out not to be a pushed host, so random ids do not accumulate.
+func (r *Registry) DiscardHostIfEmpty(name string) {
+	r.mu.Lock()
+	actor, ok := r.hosts[name]
+	r.mu.Unlock()
+	if !ok || actor == nil || !actor.emptyForEviction() {
+		return
+	}
+	r.mu.Lock()
+	if r.hosts[name] != actor {
+		r.mu.Unlock()
+		return
+	}
+	delete(r.hosts, name)
+	r.mu.Unlock()
+	actor.close()
+}
+
 // Close releases every object's SQLite handle.
 func (r *Registry) Close() {
 	r.mu.Lock()

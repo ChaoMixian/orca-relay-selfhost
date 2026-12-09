@@ -238,29 +238,49 @@ func (env *Env) EdgeBackend(objectStore *ObjectStore) (EdgeBackend, error) {
 }
 
 // VerifiesHere reports whether this object answers for the host at all.
-func verifiesHere(store *ObjectStore, cellID, relayHostID string) bool {
-	assignment := store.Assignment()
-	return assignment != nil && assignment.RelayHostID == relayHostID && assignment.CellID == cellID && !store.Frozen(nowMs())
+func verifiesHere(store *ObjectStore, cellID, relayHostID string) (bool, error) {
+	assignment, err := store.assignmentStrict()
+	if err != nil {
+		return false, err
+	}
+	frozen, err := store.frozenStrict(nowMs())
+	if err != nil {
+		return false, err
+	}
+	return assignment != nil && assignment.RelayHostID == relayHostID && assignment.CellID == cellID && !frozen, nil
 }
 
 // VerifyCredential checks one phone credential against the host's own store.
-func verifyCredential(store *ObjectStore, cellID string, body VerifyBody) VerifyResult {
-	assignment := store.Assignment()
-	if assignment == nil || !verifiesHere(store, cellID, body.RelayHostID) {
-		return VerifyResult{Outcome: "not_here"}
+// A database failure is returned so callers answer 503/4429, never 401.
+func verifyCredential(store *ObjectStore, cellID string, body VerifyBody) (VerifyResult, error) {
+	assignment, err := store.assignmentStrict()
+	if err != nil {
+		return VerifyResult{}, err
+	}
+	if assignment == nil {
+		return VerifyResult{Outcome: "not_here"}, nil
+	}
+	here, err := verifiesHere(store, cellID, body.RelayHostID)
+	if err != nil {
+		return VerifyResult{}, err
+	}
+	if !here {
+		return VerifyResult{Outcome: "not_here"}, nil
 	}
 	credentialsStore := NewRelayCredentialStore(store.database, nil)
 	var found *DeviceIdentity
-	var err error
 	if body.Kind == "invite" {
 		found, err = credentialsStore.ResolveInviteForMoveHash(context.Background(), body.RelayHostID, body.TokenHash)
 	} else {
 		found, err = credentialsStore.ResolveResumeHash(context.Background(), body.RelayHostID, body.TokenHash)
 	}
-	if err != nil || found == nil || found.UserID != assignment.UserID {
-		return VerifyResult{Outcome: "none"}
+	if err != nil {
+		return VerifyResult{}, err
 	}
-	return VerifyResult{Outcome: "verified", UserID: found.UserID, RelayDeviceID: found.RelayDeviceID, AssignmentEpoch: assignment.AssignmentEpoch}
+	if found == nil || found.UserID != assignment.UserID {
+		return VerifyResult{Outcome: "none"}, nil
+	}
+	return VerifyResult{Outcome: "verified", UserID: found.UserID, RelayDeviceID: found.RelayDeviceID, AssignmentEpoch: assignment.AssignmentEpoch}, nil
 }
 
 var controlSlug = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
@@ -291,6 +311,10 @@ func isDatabaseTransient(err error) bool {
 	if err == nil {
 		return false
 	}
+	var edgeError *EdgeDatabaseError
+	if errors.As(err, &edgeError) {
+		return true
+	}
 	var sqlState interface{ SQLState() string }
 	if errors.As(err, &sqlState) {
 		switch sqlState.SQLState() {
@@ -303,5 +327,7 @@ func isDatabaseTransient(err error) bool {
 			return true
 		}
 	}
-	return false
+	return transientMessagePattern.MatchString(err.Error())
 }
+
+var transientMessagePattern = regexp.MustCompile(`(?i)^(Connection terminated|timeout|connect)`)

@@ -50,7 +50,7 @@ func parseConnID(connID string) (ParsedConnID, bool) {
 	if err != nil || slot >= int(SPLICE_SLOTS) {
 		return ParsedConnID{}, false
 	}
-	return ParsedConnID{RelayHostID: relayHostID, Slot: slot, Object: relayHostID + "." + slotText}, true
+	return ParsedConnID{RelayHostID: relayHostID, Slot: slot, Object: relayHostID + "." + strconv.Itoa(slot)}, true
 }
 
 // AllocateConnID picks the least-busy slot of this host's splice pool.

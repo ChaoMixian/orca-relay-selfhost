@@ -288,11 +288,12 @@ func (s *GorillaSocket) readPump() {
 			return
 		}
 		binary := messageType == websocket.BinaryMessage
-		// Copy because gorilla reuses its read buffer for binary messages.
-		frame := append([]byte(nil), data...)
+		// ReadMessage already returns a freshly allocated slice (io.ReadAll), so
+		// handlers may forward it without another copy. Slow-path queueing keeps
+		// ownership until the target write completes.
 		for _, handler := range s.handlers(&s.messages) {
 			if handlerFn, ok := handler.fn.(MessageHandler); ok {
-				handlerFn(frame, binary)
+				handlerFn(data, binary)
 			}
 		}
 	}

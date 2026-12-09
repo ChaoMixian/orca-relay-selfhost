@@ -162,6 +162,13 @@ func TestAlertsMassDropSilenceIdle(t *testing.T) {
 	}
 }
 
+func TestAlertProbeTransportDisablesHTTP2(t *testing.T) {
+	transport := alertProbeTransport()
+	if transport.ForceAttemptHTTP2 || transport.TLSNextProto == nil {
+		t.Fatalf("probe transport still negotiates HTTP/2: %+v", transport)
+	}
+}
+
 func TestAlertsUnreadableAndUnset(t *testing.T) {
 	harness := newAlertHarness(t)
 	harness.broken = true

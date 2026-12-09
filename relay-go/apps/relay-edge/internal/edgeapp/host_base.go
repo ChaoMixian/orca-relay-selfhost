@@ -10,8 +10,9 @@ package edgeapp
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -138,23 +139,45 @@ func newHostRelay(registry *Registry, name string) *HostRelay {
 		sockets:      map[*wsConn]*ControlAttachment{},
 		autoResponse: map[*wsConn]int64{},
 	}
-	db, err := OpenObjectDB(registry.env, "host:"+name)
-	if err != nil {
-		actor.initErr = err
-		return actor
-	}
-	actor.db = db
 	config, err := registry.env.EdgeConfig()
 	if err != nil {
 		actor.initErr = err
 		return actor
 	}
-	// Storage is lazy: an object nobody has written to has no credential
-	// tables. A persisted sweep alarm or orphan grace is still armed.
-	if config.Backend == backendObject {
+	// Storage is lazy: an object nobody has written to has no SQLite handle
+	// (and an /v1/connect for an unpushed id leaves no actor behind). A
+	// persisted object still arms the alarms it had.
+	if config.Backend == backendObject && persistedObjectExists(registry.env, "host:"+name) {
+		if err := actor.ensureDBLocked(); err != nil {
+			actor.initErr = err
+			return actor
+		}
 		actor.armPersistedAlarmLocked()
 	}
 	return actor
+}
+
+func persistedObjectExists(env *Env, name string) bool {
+	if env.ObjectsDir == "" {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(env.ObjectsDir, objectFileName(name)+".sqlite"))
+	return err == nil
+}
+
+func (h *HostRelay) ensureDBLocked() error {
+	if h.initErr != nil {
+		return h.initErr
+	}
+	if h.db != nil {
+		return nil
+	}
+	db, err := OpenObjectDB(h.env, "host:"+h.name)
+	if err != nil {
+		return err
+	}
+	h.db = db
+	return nil
 }
 
 // armPersistedAlarmLocked schedules timers that a Durable Object's stored alarm
@@ -188,6 +211,21 @@ func (h *HostRelay) close() {
 	}
 }
 
+// emptyForEviction reports an actor with no sockets and no stored tables.
+func (h *HostRelay) emptyForEviction() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.sockets) > 0 {
+		return false
+	}
+	if h.db == nil {
+		return true
+	}
+	rows, err := h.db.DB.Query(contextBackground(),
+		"SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'", nil)
+	return err == nil && len(rows) == 0
+}
+
 func (h *HostRelay) configLocked() *EdgeConfig {
 	config, _ := h.env.EdgeConfig()
 	return config
@@ -199,6 +237,9 @@ func (h *HostRelay) ensureStoreLocked() error {
 	}
 	if h.store != nil {
 		return nil
+	}
+	if err := h.ensureDBLocked(); err != nil {
+		return err
 	}
 	config, err := h.env.EdgeConfig()
 	if err != nil {
@@ -274,8 +315,8 @@ func (h *HostRelay) activeControlLocked() (*wsConn, *ControlAttachment) {
 
 func (h *HostRelay) connsLocked() (map[string]*Conn, error) {
 	conns := map[string]*Conn{}
-	if h.db == nil {
-		return conns, nil
+	if err := h.ensureDBLocked(); err != nil {
+		return conns, err
 	}
 	_, err := h.db.KVGet("conns", &conns)
 	if err != nil {
@@ -289,8 +330,8 @@ func (h *HostRelay) saveConnsLocked(conns map[string]*Conn) {
 }
 
 func (h *HostRelay) sessionLocked() (*Session, error) {
-	if h.db == nil {
-		return nil, errors.New("relay_edge_object_store_missing")
+	if err := h.ensureDBLocked(); err != nil {
+		return nil, err
 	}
 	session := &Session{}
 	found, err := h.db.KVGet("session", session)
@@ -355,6 +396,12 @@ func (h *HostRelay) closeSplicesLocked(filter func(*Conn) bool, code int, reason
 func (h *HostRelay) HandleControl(writer http.ResponseWriter, request *http.Request, claims EdgeClaims, origin, place string) {
 	h.mu.Lock()
 	if h.closed || h.initErr != nil {
+		h.mu.Unlock()
+		http.Error(writer, "", http.StatusInternalServerError)
+		return
+	}
+	if err := h.ensureDBLocked(); err != nil {
+		h.initErr = err
 		h.mu.Unlock()
 		http.Error(writer, "", http.StatusInternalServerError)
 		return
@@ -452,7 +499,10 @@ func jsonNumber(value int) string {
 }
 
 func (h *HostRelay) rescheduleLocked() {
-	if h.closed || h.db == nil {
+	if h.closed {
+		return
+	}
+	if err := h.ensureDBLocked(); err != nil {
 		return
 	}
 	now := nowMs()

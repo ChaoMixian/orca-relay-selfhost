@@ -512,3 +512,130 @@ func TestRegistryEvictsUntouchedHost(t *testing.T) {
 		t.Fatalf("unpushed host wrote %d files", len(entries))
 	}
 }
+
+func TestSweepWipesHostGonePastRetention(t *testing.T) {
+	keys := newTestKeys(t)
+	env := newTestEnv(t, keys)
+	env.SweepInterval = 50
+	env.SweepIntervalSet = true
+	env.LeftRetention = 100
+	env.LeftRetentionSet = true
+	server := newTestServer(t, env)
+	host := newTestHost(t)
+	status, away := adminSend(t, server, "assign", map[string]any{"userId": "user-mvp", "relayHostId": host.relayHostID, "cellId": "c10", "assignmentEpoch": 5, "devices": []any{}}, nil)
+	if status != http.StatusOK || away["outcome"] != "applied" {
+		t.Fatalf("move away = %d %v", status, away)
+	}
+	waitFor(t, func() bool {
+		status, applied := adminSend(t, server, "assign", map[string]any{"userId": "user-mvp", "relayHostId": host.relayHostID, "cellId": "edge", "assignmentEpoch": 1, "devices": []any{}}, nil)
+		return status == http.StatusOK && applied["outcome"] == "applied"
+	})
+}
+
+func TestControlLivenessAnyFrameKeepsItUp(t *testing.T) {
+	keys := newTestKeys(t)
+	env := newTestEnv(t, keys)
+	env.PingInterval = 300
+	env.Silence = 900
+	server := newTestServer(t, env)
+	host := newTestHost(t)
+	if status, _ := adminSend(t, server, "assign", map[string]any{"userId": "user-mvp", "relayHostId": host.relayHostID, "cellId": "edge", "assignmentEpoch": 1, "devices": []any{}}, nil); status != http.StatusOK {
+		t.Fatal(status)
+	}
+	control, _ := connectHost(t, server.URL, keys, host, 1, "pending-conn-details")
+	readErrors := make(chan error, 1)
+	go func() {
+		for {
+			if _, _, err := control.ReadMessage(); err != nil {
+				readErrors <- err
+				return
+			}
+		}
+	}()
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(200 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				_ = control.WriteMessage(websocket.TextMessage, []byte(`{"type":"pong","t":`+jsonNumber(int(time.Now().UnixMilli()))+`}`))
+			}
+		}
+	}()
+	time.Sleep(1500 * time.Millisecond)
+	select {
+	case err := <-readErrors:
+		close(stop)
+		<-done
+		t.Fatalf("chatty control closed: %v", err)
+	default:
+	}
+	close(stop)
+	<-done
+	select {
+	case err := <-readErrors:
+		if !strings.Contains(err.Error(), "4408") && !strings.Contains(err.Error(), "1006") {
+			t.Fatalf("silent control close = %v", err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("silent control stayed open")
+	}
+}
+
+func TestKeepaliveHostProbedWhenAnsweringRelayPings(t *testing.T) {
+	keys := newTestKeys(t)
+	env := newTestEnv(t, keys)
+	env.PingInterval = 1000
+	env.Silence = 2000
+	env.SweepInterval = 100
+	env.SweepIntervalSet = true
+	server := newTestServer(t, env)
+	host := newTestHost(t)
+	if status, _ := adminSend(t, server, "assign", map[string]any{"userId": "user-mvp", "relayHostId": host.relayHostID, "cellId": "edge", "assignmentEpoch": 1, "devices": []any{}}, nil); status != http.StatusOK {
+		t.Fatal(status)
+	}
+	control, _ := connectHost(t, server.URL, keys, host, 1, "pending-conn-details,client-keepalive-v1")
+	if offer := readUntil(t, control, "keepalive-offer"); offer["intervalMs"] != float64(1000) {
+		t.Fatalf("offer = %v", offer)
+	}
+	pings := make(chan struct{}, 16)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			_, data, err := control.ReadMessage()
+			if err != nil {
+				return
+			}
+			var frame map[string]any
+			if json.Unmarshal(data, &frame) != nil {
+				continue
+			}
+			if frame["type"] == "ping" {
+				select {
+				case pings <- struct{}{}:
+				default:
+				}
+				_ = control.WriteMessage(websocket.TextMessage, []byte(`{"type":"pong","t":`+jsonNumber(int(time.Now().UnixMilli()))+`}`))
+			}
+		}
+	}()
+	deadline := time.After(4 * time.Second)
+	select {
+	case <-pings:
+	case <-deadline:
+		close(done)
+		t.Fatal("keepalive host was never probed")
+	}
+	time.Sleep(500 * time.Millisecond)
+	status, export := adminSend(t, server, "export", map[string]any{"relayHostId": host.relayHostID}, nil)
+	if status != http.StatusConflict || export["outcome"] != "busy" {
+		t.Fatalf("export of probed host = %d %v", status, export)
+	}
+	_ = control.Close()
+}

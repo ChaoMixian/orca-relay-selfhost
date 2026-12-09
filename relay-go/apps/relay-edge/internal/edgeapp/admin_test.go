@@ -203,3 +203,13 @@ func TestDatabaseTransientClassification(t *testing.T) {
 		t.Fatal("constraint failure treated as transient")
 	}
 }
+
+func TestAdminTokenWithoutJtiAcceptedByDefault(t *testing.T) {
+	body := []byte(`{"relayHostId":"AAAAAAAAAAAAAAAA"}`)
+	declared := int64(len(body))
+	env := &Env{AdminSigningKey: testKey, AdminIssuer: testAdminIssuer}
+	token := adminTokenFor(t, "drain", body, testKey, testAdminIssuer, "")
+	if verified := verifyAdminRequest(env, "Bearer "+token, declared, true, body, "drain"); verified == nil || verified.Replay != nil {
+		t.Fatalf("no-jti token = %+v", verified)
+	}
+}

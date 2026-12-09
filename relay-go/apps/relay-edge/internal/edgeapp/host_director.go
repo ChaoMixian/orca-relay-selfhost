@@ -21,15 +21,31 @@ type DirectorVerifyAnswer struct {
 }
 
 func (h *HostRelay) pushedLocked() bool {
+	pushed, _ := h.pushedLockedErr()
+	return pushed
+}
+
+func (h *HostRelay) pushedLockedErr() (bool, error) {
 	if h.db == nil {
-		return false
+		if !persistedObjectExists(h.env, "host:"+h.name) {
+			return false, nil
+		}
+		if err := h.ensureDBLocked(); err != nil {
+			return false, err
+		}
 	}
 	rows, err := h.db.DB.Query(contextBackground(), "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edge_assignment'", nil)
-	if err != nil || len(rows) == 0 {
-		return false
+	if err != nil {
+		return false, err
+	}
+	if len(rows) == 0 {
+		return false, nil
 	}
 	rows, err = h.db.DB.Query(contextBackground(), "SELECT 1 FROM edge_assignment WHERE id = 1", nil)
-	return err == nil && len(rows) > 0
+	if err != nil {
+		return false, err
+	}
+	return len(rows) > 0, nil
 }
 
 func (h *HostRelay) directorAssignLocked(ask DirectorAsk) DirectorAssignAnswer {
@@ -46,8 +62,15 @@ func (h *HostRelay) directorAssignLocked(ask DirectorAsk) DirectorAssignAnswer {
 	if handedFound {
 		handedPtr = &handed
 	}
-	current := h.store.Assignment()
-	plan := planDirectorAssign(current, handedPtr, h.store.Frozen(nowMs()), config.CellID, ask)
+	current, assignmentErr := h.store.assignmentStrict()
+	if assignmentErr != nil {
+		return DirectorAssignAnswer{Outcome: "unavailable"}
+	}
+	frozen, frozenErr := h.store.frozenStrict(nowMs())
+	if frozenErr != nil {
+		return DirectorAssignAnswer{Outcome: "unavailable"}
+	}
+	plan := planDirectorAssign(current, handedPtr, frozen, config.CellID, ask)
 	if plan.Outcome != "assign" {
 		return DirectorAssignAnswer{Outcome: plan.Outcome}
 	}
@@ -81,21 +104,41 @@ func (h *HostRelay) directorAssignLocked(ask DirectorAsk) DirectorAssignAnswer {
 	return DirectorAssignAnswer{Outcome: "assigned", CellURL: ask.CellURL, AssignmentEpoch: plan.AssignmentEpoch}
 }
 
-func (h *HostRelay) directorVerifyLocked(body VerifyBody, fallbackCellURL string) DirectorVerifyAnswer {
+func (h *HostRelay) directorVerifyLocked(body VerifyBody, fallbackCellURL string) (DirectorVerifyAnswer, error) {
 	config := h.configLocked()
-	if config.Backend != backendObject || !h.pushedLocked() || !verifiesHere(h.store, config.CellID, body.RelayHostID) {
-		return DirectorVerifyAnswer{Outcome: "not_here"}
+	if config.Backend != backendObject {
+		return DirectorVerifyAnswer{Outcome: "not_here"}, nil
 	}
-	result := verifyCredential(h.store, config.CellID, body)
+	pushed, err := h.pushedLockedErr()
+	if err != nil {
+		return DirectorVerifyAnswer{}, err
+	}
+	if !pushed {
+		return DirectorVerifyAnswer{Outcome: "not_here"}, nil
+	}
+	if err := h.ensureStoreLocked(); err != nil {
+		return DirectorVerifyAnswer{}, err
+	}
+	here, err := verifiesHere(h.store, config.CellID, body.RelayHostID)
+	if err != nil {
+		return DirectorVerifyAnswer{}, err
+	}
+	if !here {
+		return DirectorVerifyAnswer{Outcome: "not_here"}, nil
+	}
+	result, err := verifyCredential(h.store, config.CellID, body)
+	if err != nil {
+		return DirectorVerifyAnswer{}, err
+	}
 	if result.Outcome != "verified" {
-		return DirectorVerifyAnswer{Outcome: result.Outcome}
+		return DirectorVerifyAnswer{Outcome: result.Outcome}, nil
 	}
 	var handed string
 	cellURL := fallbackCellURL
 	if found, _ := h.db.KVGet(DIRECTOR_URL_KEY, &handed); found {
 		cellURL = handed
 	}
-	return DirectorVerifyAnswer{Outcome: "verified", CellURL: cellURL, AssignmentEpoch: result.AssignmentEpoch}
+	return DirectorVerifyAnswer{Outcome: "verified", CellURL: cellURL, AssignmentEpoch: result.AssignmentEpoch}, nil
 }
 
 func (h *HostRelay) queueUserIndexLocked(relayHostID string, ops map[string]UserIndexOp) {
@@ -191,7 +234,7 @@ func (h *HostRelay) DirectorAssign(ask DirectorAsk) DirectorAssignAnswer {
 }
 
 // DirectorVerify is the client-facing resolve/verify call.
-func (h *HostRelay) DirectorVerify(body VerifyBody, fallbackCellURL string) DirectorVerifyAnswer {
+func (h *HostRelay) DirectorVerify(body VerifyBody, fallbackCellURL string) (DirectorVerifyAnswer, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.directorVerifyLocked(body, fallbackCellURL)

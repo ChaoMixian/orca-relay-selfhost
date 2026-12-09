@@ -169,24 +169,40 @@ func (s *ObjectStore) query(sqlText string, params ...any) ([]SqlRow, error) {
 }
 
 func (s *ObjectStore) Frozen(now int64) bool {
+	frozen, _ := s.frozenStrict(now)
+	return frozen
+}
+
+func (s *ObjectStore) frozenStrict(now int64) (bool, error) {
 	rows, err := s.query("SELECT frozen_until FROM edge_move WHERE id = 1")
-	if err != nil || len(rows) == 0 {
-		return false
+	if err != nil {
+		return false, err
 	}
-	return numberValue(rows[0]["frozen_until"]) > now
+	if len(rows) == 0 {
+		return false, nil
+	}
+	return numberValue(rows[0]["frozen_until"]) > now, nil
 }
 
 func (s *ObjectStore) Assignment() *StoredAssignment {
+	assignment, _ := s.assignmentStrict()
+	return assignment
+}
+
+func (s *ObjectStore) assignmentStrict() (*StoredAssignment, error) {
 	rows, err := s.query("SELECT user_id, relay_host_id, cell_id, assignment_epoch FROM edge_assignment WHERE id = 1")
-	if err != nil || len(rows) == 0 {
-		return nil
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
 	}
 	return &StoredAssignment{
 		UserID:          stringValue(rows[0]["user_id"]),
 		RelayHostID:     stringValue(rows[0]["relay_host_id"]),
 		CellID:          stringValue(rows[0]["cell_id"]),
 		AssignmentEpoch: numberValue(rows[0]["assignment_epoch"]),
-	}
+	}, nil
 }
 
 func (s *ObjectStore) AssignmentUpdatedAt() (int64, bool) {
@@ -198,8 +214,15 @@ func (s *ObjectStore) AssignmentUpdatedAt() (int64, bool) {
 }
 
 func (s *ObjectStore) VerifyAssignment(userID, relayHostID string, assignmentEpoch int64) (bool, error) {
-	assignment := s.Assignment()
-	if s.Frozen(nowMs()) {
+	assignment, err := s.assignmentStrict()
+	if err != nil {
+		return false, err
+	}
+	frozen, err := s.frozenStrict(nowMs())
+	if err != nil {
+		return false, err
+	}
+	if frozen {
 		return false, nil
 	}
 	return assignment != nil && assignment.UserID == userID && assignment.RelayHostID == relayHostID &&
@@ -207,9 +230,16 @@ func (s *ObjectStore) VerifyAssignment(userID, relayHostID string, assignmentEpo
 }
 
 func (s *ObjectStore) AssignedElsewhere(userID, relayHostID string) (bool, error) {
-	assignment := s.Assignment()
+	assignment, err := s.assignmentStrict()
+	if err != nil {
+		return false, err
+	}
+	frozen, err := s.frozenStrict(nowMs())
+	if err != nil {
+		return false, err
+	}
 	return assignment != nil && assignment.UserID == userID && assignment.RelayHostID == relayHostID &&
-		(assignment.CellID != s.cellID || s.Frozen(nowMs())), nil
+		(assignment.CellID != s.cellID || frozen), nil
 }
 
 // Pushed reports whether this object holds an assignment row, without creating

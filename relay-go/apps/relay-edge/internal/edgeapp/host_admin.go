@@ -150,20 +150,28 @@ func (h *HostRelay) AdminDrain(replay *AdminReplayGuard) any {
 }
 
 // AdminVerify answers the director's phone credential check.
-func (h *HostRelay) AdminVerify(body VerifyBody, replay *AdminReplayGuard) any {
+func (h *HostRelay) AdminVerify(body VerifyBody, replay *AdminReplayGuard) (any, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if !h.pushedLocked() {
-		return VerifyResult{Outcome: "not_here"}
+	pushed, err := h.pushedLockedErr()
+	if err != nil {
+		return nil, err
+	}
+	if !pushed {
+		return VerifyResult{Outcome: "not_here"}, nil
 	}
 	if err := h.ensureStoreLocked(); err != nil {
-		return VerifyResult{Outcome: "not_here"}
+		return nil, err
 	}
-	if !verifiesHere(h.store, h.configLocked().CellID, body.RelayHostID) {
-		return VerifyResult{Outcome: "not_here"}
+	here, err := verifiesHere(h.store, h.configLocked().CellID, body.RelayHostID)
+	if err != nil {
+		return nil, err
+	}
+	if !here {
+		return VerifyResult{Outcome: "not_here"}, nil
 	}
 	if refused := h.claimAdminJtiLocked(replay); refused != nil {
-		return *refused
+		return *refused, nil
 	}
 	return verifyCredential(h.store, h.configLocked().CellID, body)
 }
@@ -172,11 +180,8 @@ func (h *HostRelay) AdminVerify(body VerifyBody, replay *AdminReplayGuard) any {
 func (h *HostRelay) HealthCheck() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.initErr != nil {
-		return h.initErr
-	}
-	if h.db == nil {
-		return errNoDatabase
+	if err := h.ensureDBLocked(); err != nil {
+		return err
 	}
 	_, err := h.db.DB.Query(contextBackground(), "SELECT 1", nil)
 	return err

@@ -59,7 +59,7 @@ type CellSeatFeedRouteInput struct {
 func RegisterCellSeatFeedRoute(mux *http.ServeMux, config CellSeatFeedRouteConfig, input CellSeatFeedRouteInput) {
 	mux.HandleFunc("/v1/admin/cell-seats", func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodGet {
-			writer.WriteHeader(http.StatusMethodNotAllowed)
+			writeFeedNotFound(writer)
 			return
 		}
 		if config.Role != "cell" || input.SeatFeed == nil || input.CellIncarnation == "" {
@@ -188,6 +188,13 @@ func readBearerToken(value string) string {
 		return ""
 	}
 	return match[1]
+}
+
+// writeFeedNotFound matches Hono's default not-found handler for a method mismatch.
+func writeFeedNotFound(writer http.ResponseWriter) {
+	writer.Header().Set("Content-Type", "text/plain; charset=UTF-8")
+	writer.WriteHeader(http.StatusNotFound)
+	_, _ = writer.Write([]byte("404 Not Found"))
 }
 
 func writeJSONResponse(writer http.ResponseWriter, status int, body any) {

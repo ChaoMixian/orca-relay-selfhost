@@ -454,3 +454,16 @@ func TestLeavesANowGraceVersionUnchangedAndRejectsLateExpiredAndRevokedTuples(t 
 	})
 	requireStoreError(t, err, "confirmation_not_active")
 }
+
+func TestConfirmResumeWithMissingBasisIsNotActive(t *testing.T) {
+	ctx := context.Background()
+	db := openDatabase(t)
+	store := credentials.NewRelayCredentialStore(db, func() int64 { return 100 })
+	_, err := store.ConfirmResume(ctx, credentials.ConfirmResumeInput{
+		RelayIdentity:           identity,
+		ReqID:                   "confirm-missing",
+		BasisConnID:             "missing-basis",
+		OwningControlGeneration: 1,
+	})
+	requireStoreError(t, err, "confirmation_not_active")
+}

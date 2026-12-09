@@ -1,6 +1,9 @@
 package controlflags
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestCellFlagParserDefaultsAndUnknownKeys(t *testing.T) {
 	parse := CellFlagParser("cell-a")
@@ -73,5 +76,21 @@ func TestDefaultIntakePerSecAndSupportedFlags(t *testing.T) {
 	}
 	if CellFlagObjectName("cell-a") != "cells/cell-a.json" {
 		t.Fatal("object name mismatch")
+	}
+}
+
+func TestSupportedCellFlagsJSONShape(t *testing.T) {
+	encoded, err := json.Marshal(map[string]SupportedCellFlag{
+		"boolean":    {Type: "boolean"},
+		"enum":       {Type: "enum", Values: []string{"off", "shadow"}},
+		"integer":    {Type: "number", Min: new(float64(1000)), Max: new(float64(60_000)), Integer: true},
+		"fractional": {Type: "number", Min: new(float64(0)), Max: new(float64(1_000))},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"boolean":{"type":"boolean"},"enum":{"type":"enum","values":["off","shadow"]},"fractional":{"type":"number","min":0,"max":1000},"integer":{"type":"number","min":1000,"max":60000,"integer":true}}`
+	if string(encoded) != want {
+		t.Fatalf("encoded = %s", encoded)
 	}
 }

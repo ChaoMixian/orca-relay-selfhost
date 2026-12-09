@@ -272,7 +272,7 @@ func (a *App) adminAdmissionSelectorStatus(writer http.ResponseWriter, request *
 		a.rejectAdminOperation(writer, err, http.StatusConflict)
 		return
 	}
-	response := map[string]any{"v": 1, "selector": encodeSelector(inspection.Selector)}
+	response := map[string]any{"v": 1, "selector": encodeSelector(inspection.Selector), "intent": nil}
 	if inspection.Intent != nil {
 		response["intent"] = encodeIntent(*inspection.Intent)
 	}
@@ -1131,10 +1131,9 @@ func (a *App) adminDrainAttemptSend(writer http.ResponseWriter, request *http.Re
 		a.rejectAdminOperation(writer, err, http.StatusConflict)
 		return
 	}
-	response := encodeDrainAttempt(attempt)
-	response["v"] = 1
-	response["shouldSend"] = shouldSend
-	writeJSON(writer, http.StatusOK, response)
+	nested := encodeDrainAttempt(attempt)
+	nested["shouldSend"] = shouldSend
+	writeJSON(writer, http.StatusOK, map[string]any{"v": 1, "attempt": nested})
 }
 
 func (a *App) adminDrainAttemptReceipt(writer http.ResponseWriter, request *http.Request, body []byte) {
@@ -1468,7 +1467,9 @@ func (a *App) adminEvacuationStatus(writer http.ResponseWriter, request *http.Re
 		writeJSON(writer, http.StatusServiceUnavailable, map[string]any{"error": "database_temporarily_unavailable"})
 		return
 	}
-	writeJSON(writer, http.StatusOK, map[string]any{"v": 1, "status": encodeEvacuationStatus(status)})
+	response := encodeEvacuationStatus(status)
+	response["v"] = 1
+	writeJSON(writer, http.StatusOK, response)
 }
 
 // ---- whereabouts / cell status ----
@@ -1535,8 +1536,8 @@ func (a *App) adminHostWhereabouts(writer http.ResponseWriter, request *http.Req
 			writeJSON(writer, http.StatusServiceUnavailable, map[string]any{"error": "database_temporarily_unavailable"})
 			return
 		}
-		var seatList []any
-		var leftList []any
+		seatList := make([]any, 0)
+		leftList := make([]any, 0)
 		if shadow != nil {
 			for _, seat := range shadow.SeatsOf(userID, relayHostID) {
 				cellIDs[seat.CellID] = struct{}{}
@@ -1706,7 +1707,7 @@ func (a *App) adminCellStatus(writer http.ResponseWriter, request *http.Request,
 		})
 		return
 	}
-	status := encodeCellDeploymentStatus(result.Status)
+	status := encodeCellDeploymentBaseStatus(result.Status.CellDeploymentBaseStatus)
 	status["perHost"] = nil
 	status["reserve"] = encodeReserveCellStatus(reserveView)
 	writeJSON(writer, http.StatusOK, map[string]any{"v": 1, "status": status})

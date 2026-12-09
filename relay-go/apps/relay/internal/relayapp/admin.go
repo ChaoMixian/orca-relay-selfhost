@@ -17,9 +17,10 @@ import (
 	relaycontract "github.com/Chaomixian/orca-relay-selfhost/relay-go/packages/relay-contract"
 )
 
-// requireDirector writes cell_only's 404 when this is not a director.
+// requireDirector writes director_only's 404 unless this process is exactly a
+// director (combined workers do not serve director-only admin routes).
 func (a *App) requireDirector(writer http.ResponseWriter) bool {
-	if a.cfg.Role == "cell" {
+	if a.cfg.Role != "director" {
 		writeJSON(writer, http.StatusNotFound, map[string]any{"error": "director_only"})
 		return false
 	}

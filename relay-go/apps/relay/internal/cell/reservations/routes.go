@@ -80,6 +80,10 @@ func (h *cellReserveRoutes) authorize(request *http.Request) (status int) {
 }
 
 func (h *cellReserveRoutes) serveReserve(writer http.ResponseWriter, request *http.Request) {
+	if request.Method != http.MethodPost {
+		writeNotFound(writer)
+		return
+	}
 	if status := h.authorize(request); status != http.StatusOK {
 		writeError(writer, status, map[int]string{
 			http.StatusNotFound:     "reserve_unavailable",
@@ -100,6 +104,10 @@ func (h *cellReserveRoutes) serveReserve(writer http.ResponseWriter, request *ht
 }
 
 func (h *cellReserveRoutes) serveDemote(writer http.ResponseWriter, request *http.Request) {
+	if request.Method != http.MethodPost {
+		writeNotFound(writer)
+		return
+	}
 	if status := h.authorize(request); status != http.StatusOK {
 		writeError(writer, status, map[int]string{
 			http.StatusNotFound:     "reserve_unavailable",
@@ -130,6 +138,13 @@ func readLimitedBody(writer http.ResponseWriter, request *http.Request) ([]byte,
 		return nil, false
 	}
 	return body, true
+}
+
+// writeNotFound matches Hono's default not-found handler for a method mismatch.
+func writeNotFound(writer http.ResponseWriter) {
+	writer.Header().Set("Content-Type", "text/plain; charset=UTF-8")
+	writer.WriteHeader(http.StatusNotFound)
+	_, _ = writer.Write([]byte("404 Not Found"))
 }
 
 func writeError(writer http.ResponseWriter, status int, message string) {

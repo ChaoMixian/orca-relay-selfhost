@@ -1032,11 +1032,14 @@ func (s *RelayCredentialStore) ConfirmResume(ctx context.Context, input ConfirmR
 			basis = rows[0]
 		}
 		now := s.now()
+		if basis == nil {
+			return storeError("confirmation_not_active")
+		}
 		matches, matchErr := basisMatches(basis, input.UserID, input.RelayHostID, CredentialKindResume, input.OwningControlGeneration, now)
 		if matchErr != nil {
 			return matchErr
 		}
-		if basis == nil || !matches {
+		if !matches {
 			return storeError("confirmation_not_active")
 		}
 		relayDeviceID, err := stringField(basis, "relay_device_id")

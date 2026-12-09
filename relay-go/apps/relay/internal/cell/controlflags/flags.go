@@ -53,11 +53,11 @@ func DefaultIntakePerSec(region string) float64 {
 
 // SupportedCellFlag describes one supported flag for tooling.
 type SupportedCellFlag struct {
-	Type    string
-	Values  []string
-	Min     *float64
-	Max     *float64
-	Integer bool
+	Type    string   `json:"type"`
+	Values  []string `json:"values,omitempty"`
+	Min     *float64 `json:"min,omitempty"`
+	Max     *float64 `json:"max,omitempty"`
+	Integer bool     `json:"integer,omitempty"`
 }
 
 // SupportedCellFlags derives supported flags from the schema so tooling refuses

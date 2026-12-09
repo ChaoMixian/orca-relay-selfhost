@@ -141,6 +141,8 @@ func encodeSelector(value assignment.CellAdmissionSelector) map[string]any {
 	}
 	if value.AttemptID != nil {
 		encoded["attemptId"] = *value.AttemptID
+	} else {
+		encoded["attemptId"] = nil
 	}
 	return encoded
 }
@@ -247,29 +249,24 @@ func encodeEvacuationStatus(value assignment.CellEvacuationStatus) map[string]an
 	}
 	if value.OldestExpiresAt != nil {
 		encoded["oldestExpiresAt"] = *value.OldestExpiresAt
+	} else {
+		encoded["oldestExpiresAt"] = nil
 	}
 	if value.OldestRemainingMs != nil {
 		encoded["oldestRemainingMs"] = *value.OldestRemainingMs
+	} else {
+		encoded["oldestRemainingMs"] = nil
 	}
 	return encoded
 }
 
-func encodeCellDeploymentStatus(value assignment.CellDeploymentStatus) map[string]any {
+func encodeCellDeploymentBaseStatus(value assignment.CellDeploymentBaseStatus) map[string]any {
 	encoded := map[string]any{
 		"cellId": value.CellID, "cellUrl": value.CellURL, "region": value.Region,
 		"enabled": value.Enabled, "admissionState": value.AdmissionState,
-		"capacityRequests":                    value.CapacityRequests,
-		"reservedRequests":                    value.ReservedRequests,
-		"assignments":                         value.Assignments,
-		"activityLeases":                      value.ActivityLeases,
-		"activityRequestUnits":                value.ActivityRequestUnits,
-		"restartBlockingActivityLeases":       value.RestartBlockingActivityLeases,
-		"restartBlockingActivityRequestUnits": value.RestartBlockingActivityRequestUnits,
-		"restartBlockingReservedRequests":     value.RestartBlockingReservedRequests,
-		"outgoingMigrations":                  value.OutgoingMigrations,
-		"incomingMigrations":                  value.IncomingMigrations,
-		"runtime":                             nil,
-		"connectionCapacity":                  nil,
+		"capacityRequests":   value.CapacityRequests,
+		"runtime":            nil,
+		"connectionCapacity": nil,
 	}
 	if value.Runtime != nil {
 		encoded["runtime"] = map[string]any{
@@ -305,6 +302,20 @@ func encodeCellDeploymentStatus(value assignment.CellDeploymentStatus) map[strin
 	return encoded
 }
 
+func encodeCellDeploymentStatus(value assignment.CellDeploymentStatus) map[string]any {
+	encoded := encodeCellDeploymentBaseStatus(value.CellDeploymentBaseStatus)
+	encoded["reservedRequests"] = value.ReservedRequests
+	encoded["assignments"] = value.Assignments
+	encoded["activityLeases"] = value.ActivityLeases
+	encoded["activityRequestUnits"] = value.ActivityRequestUnits
+	encoded["restartBlockingActivityLeases"] = value.RestartBlockingActivityLeases
+	encoded["restartBlockingActivityRequestUnits"] = value.RestartBlockingActivityRequestUnits
+	encoded["restartBlockingReservedRequests"] = value.RestartBlockingReservedRequests
+	encoded["outgoingMigrations"] = value.OutgoingMigrations
+	encoded["incomingMigrations"] = value.IncomingMigrations
+	return encoded
+}
+
 func encodeReserveCellStatus(value assignment.ReserveCellStatus) map[string]any {
 	encoded := map[string]any{
 		"admitMode": value.AdmitMode, "feedStatus": value.FeedStatus,
@@ -314,6 +325,8 @@ func encodeReserveCellStatus(value assignment.ReserveCellStatus) map[string]any 
 	optional := func(key string, pointer *int64) {
 		if pointer != nil {
 			encoded[key] = *pointer
+		} else {
+			encoded[key] = nil
 		}
 	}
 	optional("bookings", value.Bookings)
@@ -322,6 +335,8 @@ func encodeReserveCellStatus(value assignment.ReserveCellStatus) map[string]any 
 	optional("free", value.Free)
 	if value.IntakePerSec != nil {
 		encoded["intakePerSec"] = *value.IntakePerSec
+	} else {
+		encoded["intakePerSec"] = nil
 	}
 	return encoded
 }
@@ -393,17 +408,21 @@ func parseCellHeartbeat(raw []byte) (assignment.CellHeartbeat, error) {
 		{"inFlightConnections", &out.InFlightConnections, 100_000},
 		{"reservedConnectionUnits", &out.ReservedConnectionUnits, 100_000},
 		{"enforcedConnectionUnits", &out.EnforcedConnectionUnits, 100_000},
+		{"connectionHardCap", &out.ConnectionHardCap, maxJSONSafeInteger},
+		{"connectionUnobservedBound", &out.ConnectionUnobservedBound, relaycontract.RELAY_MAX_CELL_CONNECTION_UNOBSERVED_BOUND},
 	}
 	present := 0
 	for _, field := range telemetry {
-		if rawValue, ok := object.optionalRaw(field.key); ok {
-			value, err := parseIntRange(rawValue, 0, field.max)
-			if err != nil {
-				return out, err
-			}
-			*field.value = &value
-			present++
+		rawValue, ok := object.optionalRaw(field.key)
+		if !ok {
+			continue
 		}
+		value, err := parseIntRange(rawValue, 0, field.max)
+		if err != nil {
+			return out, err
+		}
+		*field.value = &value
+		present++
 	}
 	if rawValue, ok := object.optionalRaw("connectionInclusionWatermark"); ok {
 		value, err := parseIntRange(rawValue, 0, maxJSONSafeInteger)
@@ -412,13 +431,9 @@ func parseCellHeartbeat(raw []byte) (assignment.CellHeartbeat, error) {
 		}
 		out.ConnectionInclusionWatermark = &value
 	}
+	// Zod's superRefine: connection telemetry is all six fields or none.
 	if present > 0 && present != len(telemetry) {
 		return out, errors.New("connection telemetry must be complete")
-	}
-	if out.EnforcedConnectionUnits != nil && out.TotalConnections != nil &&
-		out.InFlightConnections != nil && out.ReservedConnectionUnits != nil &&
-		*out.EnforcedConnectionUnits != *out.TotalConnections+*out.InFlightConnections+*out.ReservedConnectionUnits {
-		return out, errors.New("connection telemetry sum does not match")
 	}
 	if out.ConnectionHardCap != nil {
 		if !relaycontract.IsRelayCellConnectionHardCap(*out.ConnectionHardCap) {
@@ -428,6 +443,11 @@ func parseCellHeartbeat(raw []byte) (assignment.CellHeartbeat, error) {
 			*out.ConnectionUnobservedBound > relaycontract.RelayCellAdmissionBounds(relaycontract.RelayCellConnectionHardCap(*out.ConnectionHardCap)).MaxUnobservedBound {
 			return out, errors.New("connection unobserved bound must leave ordinary admission capacity")
 		}
+	}
+	if out.EnforcedConnectionUnits != nil && out.TotalConnections != nil &&
+		out.InFlightConnections != nil && out.ReservedConnectionUnits != nil &&
+		*out.EnforcedConnectionUnits != *out.TotalConnections+*out.InFlightConnections+*out.ReservedConnectionUnits {
+		return out, errors.New("connection telemetry sum does not match")
 	}
 	return out, nil
 }

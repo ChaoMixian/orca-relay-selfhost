@@ -432,3 +432,208 @@ func TestCellStatusReserveAwareChecksAdmitModeFirst(t *testing.T) {
 		t.Fatalf("reserve-mode body = %v", body)
 	}
 }
+
+func TestParseCellHeartbeatCappedTelemetry(t *testing.T) {
+	base := `"v":1,"cellId":"cell-a","cellUrl":"https://cell.a","cellIncarnation":"00000000-0000-4000-8000-000000000001","startedAt":1,"ready":true,"observedRequests":1`
+	valid := "{" + base + `,"totalConnections":10,"inFlightConnections":2,"reservedConnectionUnits":3,"enforcedConnectionUnits":15,"connectionHardCap":600,"connectionUnobservedBound":10,"connectionInclusionWatermark":42}`
+	heartbeat, err := parseCellHeartbeat([]byte(valid))
+	if err != nil {
+		t.Fatalf("capped heartbeat: %v", err)
+	}
+	if heartbeat.ConnectionHardCap == nil || *heartbeat.ConnectionHardCap != 600 ||
+		heartbeat.ConnectionUnobservedBound == nil || *heartbeat.ConnectionUnobservedBound != 10 ||
+		heartbeat.ConnectionInclusionWatermark == nil || *heartbeat.ConnectionInclusionWatermark != 42 {
+		t.Fatalf("capped telemetry not parsed: %+v", heartbeat)
+	}
+
+	missingBound := "{" + base + `,"totalConnections":10,"inFlightConnections":2,"reservedConnectionUnits":3,"enforcedConnectionUnits":15,"connectionHardCap":600}`
+	if _, err := parseCellHeartbeat([]byte(missingBound)); err == nil {
+		t.Fatal("all-six-or-none telemetry must reject a missing unobserved bound")
+	}
+	badCap := "{" + base + `,"totalConnections":10,"inFlightConnections":2,"reservedConnectionUnits":3,"enforcedConnectionUnits":15,"connectionHardCap":601,"connectionUnobservedBound":10}`
+	if _, err := parseCellHeartbeat([]byte(badCap)); err == nil {
+		t.Fatal("connectionHardCap must be one of the supported caps")
+	}
+	badBound := "{" + base + `,"totalConnections":10,"inFlightConnections":2,"reservedConnectionUnits":3,"enforcedConnectionUnits":15,"connectionHardCap":600,"connectionUnobservedBound":500}`
+	if _, err := parseCellHeartbeat([]byte(badBound)); err == nil {
+		t.Fatal("connectionUnobservedBound must leave ordinary admission capacity")
+	}
+}
+
+func TestCombinedRoleDoesNotServeDirectorAdminRoutes(t *testing.T) {
+	app := CreateRelayApp(testConfig("combined"), AppOperations{})
+	type route struct {
+		method string
+		path   string
+	}
+	routes := []route{
+		{http.MethodPost, "/v1/admin/cell-heartbeat"},
+		{http.MethodPost, "/v1/admin/cell-status"},
+		{http.MethodPost, "/v1/admin/evacuate"},
+		{http.MethodPost, "/v1/admin/cell-fence-attest"},
+		{http.MethodPost, "/v1/admin/drain-attempt-send"},
+		{http.MethodGet, "/v1/admin/regional-rehome-preview"},
+	}
+	for _, entry := range routes {
+		response := httptest.NewRecorder()
+		app.ServeHTTP(response, httptest.NewRequest(entry.method, entry.path, strings.NewReader("{}")))
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("%s %s status = %d, want 404", entry.method, entry.path, response.Code)
+		}
+		if body := decodeBody(t, response); body["error"] != "director_only" {
+			t.Fatalf("%s %s body = %v", entry.method, entry.path, body)
+		}
+	}
+	// Runtime status is not director-only; combined still authenticates.
+	response := httptest.NewRecorder()
+	app.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/admin/runtime-status", strings.NewReader(`{"v":1}`)))
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("combined runtime-status = %d, want 401", response.Code)
+	}
+}
+
+func TestEvacuationStatusSpreadsFieldsAndWhereaboutsUsesArrays(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.OpenInMemoryRelayDatabase(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store := assignment.NewRelayAssignmentStore(db, nil, assignment.RelayAssignmentStoreOptions{})
+	for _, suffix := range []string{"a", "b"} {
+		if err := store.ConfigureCell(ctx, assignment.RelayCellConfig{
+			ID: "cell-" + suffix, URL: "https://cell-" + suffix + ".test", CapacityRequests: 10,
+		}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := CreateRelayApp(testConfig("director"), AppOperations{Assignments: store})
+	app.verifyAdminToken = func(string, string) bool { return true }
+
+	post := func(path, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		request.Header.Set("Authorization", "Bearer test")
+		response := httptest.NewRecorder()
+		app.ServeHTTP(response, request)
+		return response
+	}
+
+	response := post("/v1/admin/evacuation-status",
+		`{"v":1,"sourceCellId":"cell-a","targetCellId":"cell-b"}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("evacuation-status = %d body=%s", response.Code, response.Body.String())
+	}
+	body := decodeBody(t, response)
+	if _, nested := body["status"]; nested {
+		t.Fatalf("evacuation-status must spread fields: %v", body)
+	}
+	if body["v"] != float64(1) || body["inProgress"] != float64(0) {
+		t.Fatalf("evacuation-status body = %v", body)
+	}
+	for _, key := range []string{"oldestExpiresAt", "oldestRemainingMs"} {
+		value, present := body[key]
+		if !present || value != nil {
+			t.Fatalf("evacuation-status %s = %v (present %v), want explicit null", key, value, present)
+		}
+	}
+
+	response = post("/v1/admin/host-whereabouts", `{"v":1,"relayHostId":"AAAAAAAAAAAAAAAA","userId":"u1"}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("host-whereabouts = %d body=%s", response.Code, response.Body.String())
+	}
+	body = decodeBody(t, response)
+	users, ok := body["users"].([]any)
+	if !ok || len(users) != 1 {
+		t.Fatalf("host-whereabouts users = %v", body["users"])
+	}
+	user, ok := users[0].(map[string]any)
+	if !ok {
+		t.Fatalf("host-whereabouts user = %v", users[0])
+	}
+	for _, key := range []string{"seats", "recentlyLeft"} {
+		value, isArray := user[key].([]any)
+		if !isArray || len(value) != 0 {
+			t.Fatalf("host-whereabouts user.%s = %v, want []", key, user[key])
+		}
+	}
+}
+
+func TestDrainAttemptSendNestsAttempt(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.OpenInMemoryRelayDatabase(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store := assignment.NewRelayAssignmentStore(db, nil, assignment.RelayAssignmentStoreOptions{})
+	const cellID = "cell-a"
+	if err := store.ConfigureCell(ctx, assignment.RelayCellConfig{
+		ID: cellID, URL: "https://cell-a.test", CapacityRequests: 10,
+	}, true); err != nil {
+		t.Fatal(err)
+	}
+	incarnation := "00000000-0000-4000-8000-000000000002"
+	region := relaycontract.RELAY_DEFAULT_REGION
+	if err := store.RecordCellHeartbeat(ctx, assignment.CellHeartbeat{
+		CellID: cellID, CellURL: "https://cell-a.test", CellIncarnation: incarnation,
+		StartedAt: 1, Ready: true, ObservedRequests: 0, Region: &region,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetCellEnabled(ctx, cellID, false); err != nil {
+		t.Fatal(err)
+	}
+	attemptID := "00000000-0000-4000-8000-000000000003"
+	traceValue := "00000000-0000-4000-8000-000000000004"
+	if _, _, err := store.PrepareCellDrainAttempt(ctx, assignment.CellDrainPrepareInput{
+		AttemptID: attemptID, CellID: cellID, CellIncarnation: incarnation,
+		TraceValue: traceValue, PlannedGraceMs: 120_000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	app := CreateRelayApp(testConfig("director"), AppOperations{Assignments: store})
+	app.verifyAdminToken = func(string, string) bool { return true }
+	body := `{"v":1,"attemptId":"` + attemptID + `","cellId":"` + cellID + `","cellIncarnation":"` + incarnation + `"}`
+	request := httptest.NewRequest(http.MethodPost, "/v1/admin/drain-attempt-send", strings.NewReader(body))
+	request.Header.Set("Authorization", "Bearer test")
+	response := httptest.NewRecorder()
+	app.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("drain-attempt-send = %d body=%s", response.Code, response.Body.String())
+	}
+	decoded := decodeBody(t, response)
+	if decoded["v"] != float64(1) {
+		t.Fatalf("drain-attempt-send body = %v", decoded)
+	}
+	attempt, ok := decoded["attempt"].(map[string]any)
+	if !ok {
+		t.Fatalf("drain-attempt-send attempt = %v", decoded["attempt"])
+	}
+	if attempt["attemptId"] != attemptID {
+		t.Fatalf("attempt = %v", attempt)
+	}
+	if _, present := attempt["shouldSend"]; !present {
+		t.Fatalf("attempt.shouldSend missing: %v", attempt)
+	}
+}
+
+func TestNullableEncodersEmitExplicitNulls(t *testing.T) {
+	selector := encodeSelector(assignment.CellAdmissionSelector{})
+	value, present := selector["attemptId"]
+	if !present || value != nil {
+		t.Fatalf("selector.attemptId = %v (present %v), want null", value, present)
+	}
+	reserve := encodeReserveCellStatus(assignment.ReserveCellStatus{})
+	for _, key := range []string{"bookings", "units", "ceiling", "intakePerSec", "free"} {
+		entry, present := reserve[key]
+		if !present || entry != nil {
+			t.Fatalf("reserve.%s = %v (present %v), want null", key, entry, present)
+		}
+	}
+	base := encodeCellDeploymentBaseStatus(assignment.CellDeploymentBaseStatus{})
+	for _, key := range []string{"reservedRequests", "assignments", "activityLeases"} {
+		if _, present := base[key]; present {
+			t.Fatalf("base cell status must omit per-host %s", key)
+		}
+	}
+}

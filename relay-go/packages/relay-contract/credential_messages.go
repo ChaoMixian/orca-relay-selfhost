@@ -320,12 +320,12 @@ func ParseDeviceResumeConfirm(raw []byte) (DeviceResumeConfirm, error) {
 
 // DeviceCredentialInstalled is the installed-credential result.
 type DeviceCredentialInstalled struct {
-	V                 int64
-	ReqID             string
-	AuthorizationMode string
-	CurrentVersion    int64
-	ResumeExpiresAt   int64
-	GraceExpiresAt    *int64
+	V                 int64  `json:"v"`
+	ReqID             string `json:"reqId"`
+	AuthorizationMode string `json:"authorizationMode"`
+	CurrentVersion    int64  `json:"currentVersion"`
+	ResumeExpiresAt   int64  `json:"resumeExpiresAt"`
+	GraceExpiresAt    *int64 `json:"graceExpiresAt,omitempty"`
 }
 
 func parseDeviceCredentialInstalledObject(obj jsonObject) (DeviceCredentialInstalled, error) {
@@ -375,10 +375,10 @@ func ParseDeviceCredentialInstalled(raw []byte) (DeviceCredentialInstalled, erro
 
 // DeviceCredentialInstallStatusResult is the union status result.
 type DeviceCredentialInstallStatusResult struct {
-	V      int64
-	ReqID  string
-	State  string
-	Result *DeviceCredentialInstalled
+	V      int64                      `json:"v"`
+	ReqID  string                     `json:"reqId"`
+	State  string                     `json:"state"`
+	Result *DeviceCredentialInstalled `json:"result,omitempty"`
 }
 
 // ParseDeviceCredentialInstallStatusResult parses
@@ -434,13 +434,13 @@ func ParseDeviceCredentialInstallStatusResult(raw []byte) (DeviceCredentialInsta
 
 // DeviceResumeConfirmed is the resume-confirmed result.
 type DeviceResumeConfirmed struct {
-	V               int64
-	ReqID           string
-	CurrentVersion  int64
-	AcceptedAs      string
-	Renewed         bool
-	ResumeExpiresAt int64
-	GraceExpiresAt  *int64
+	V               int64  `json:"v"`
+	ReqID           string `json:"reqId"`
+	CurrentVersion  int64  `json:"currentVersion"`
+	AcceptedAs      string `json:"acceptedAs"`
+	Renewed         bool   `json:"renewed"`
+	ResumeExpiresAt int64  `json:"resumeExpiresAt"`
+	GraceExpiresAt  *int64 `json:"graceExpiresAt,omitempty"`
 }
 
 // ParseDeviceResumeConfirmed parses DeviceResumeConfirmedSchema.
